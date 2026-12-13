@@ -1,0 +1,60 @@
+name: Build and screenshot (iOS Simulator)
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  screenshots:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xcode version
+        run: |
+          xcodebuild -version
+          xcrun simctl list runtimes
+
+      - name: Pick an iPhone simulator
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          data = json.load(sys.stdin)["devices"]
+          ios = sorted([k for k in data if "iOS" in k], reverse=True)
+          for runtime in ios:
+              phones = [d for d in data[runtime] if d["name"].startswith("iPhone")]
+              pro = [d for d in phones if "Pro" in d["name"] and "Max" not in d["name"]]
+              pick = (pro or phones)
+              if pick:
+                  print(pick[0]["udid"]); break
+          ')
+          echo "Simulator: $UDID"
+          test -n "$UDID"
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID" || true
+
+      - name: Build for simulator
+        run: |
+          set -o pipefail
+          xcodebuild -project FurSim.xcodeproj -scheme FurSim -configuration Debug \
+            -destination "platform=iOS Simulator,id=$UDID" \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build 2>&1 | tee build.log | grep -E "error:|warning: .*FurSim|BUILD" || true
+          test -d build/Build/Products/Debug-iphonesimulator/FurSim.app
+
+      - name: Screenshots
+        run: ./ci/screenshots.sh build/Build/Products/Debug-iphonesimulator/FurSim.app screenshots "$UDID"
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots-${{ matrix.runner }}
+          path: |
+            screenshots/
+            build.log
+          if-no-files-found: warn

@@ -1,0 +1,517 @@
+//
+//  FurRenderer.swift
+//  FurSim
+//
+//  Owns the Metal state: generates the coat, runs the GPU simulation every frame,
+//  turns finger touches into tool positions on the skin and draws skin + hair.
+//
+
+import CoreMotion
+import MetalKit
+import QuartzCore
+import simd
+import UIKit
+
+protocol FurTouchHandler: AnyObject {
+    func touchesBegan(_ touches: Set<UITouch>, in view: UIView)
+    func touchesMoved(_ touches: Set<UITouch>, in view: UIView)
+    func touchesEnded(_ touches: Set<UITouch>, in view: UIView)
+}
+
+final class FurRenderer: NSObject, MTKViewDelegate, FurTouchHandler {
+
+    // MARK: Scene constants (centimetres)
+
+    private static let halfWidth: Float = 6.5      // across the back (X)
+    private static let zMin: Float = -15.0         // far edge (head side, top of the screen)
+    private static let zMax: Float = 12.0          // near edge (tail side, bottom of the screen)
+    private static let curvature: Float = 0.018    // how round the back is
+    private static let baseLength: Float = 2.0     // average hair length
+    private static let hairWidth: Float = 0.022    // hair width at the root
+    private static let subSteps = 2
+    private static let subStepDt: Float = 1.0 / 120.0
+    private static let gravityScale: Float = 0.08  // softened gravity, real hair is stiffer than a chain
+    private static let sampleCount = 4
+
+    private static var nodes: Int { Int(FUR_NODES) }
+    private static var maxTouches: Int { Int(FUR_MAX_TOUCHES) }
+
+    // MARK: Metal
+
+    private let device: MTLDevice
+    private let queue: MTLCommandQueue
+    private let simulatePipeline: MTLComputePipelineState
+    private let resetPipeline: MTLComputePipelineState
+    private let hairPipeline: MTLRenderPipelineState
+    private let skinPipeline: MTLRenderPipelineState
+    private let depthState: MTLDepthStencilState
+
+    private var strandBuffer: MTLBuffer?
+    private var posBuffer: MTLBuffer?
+    private var prevBuffer: MTLBuffer?
+    private var strandCount = 0
+    private var builtQuality: FurQuality?
+
+    private var skinVertexBuffer: MTLBuffer?
+    private var skinIndexBuffer: MTLBuffer?
+    private var skinIndexCount = 0
+
+    // MARK: State
+
+    private let settings: FurSettings
+    private let motion = CMMotionManager()
+    private let purr = PurrEngine()
+
+    private struct TouchState {
+        var current: SIMD3<Float>
+        var lastFrame: SIMD3<Float>
+    }
+    private var touches: [ObjectIdentifier: TouchState] = [:]
+    private var touchOrder: [ObjectIdentifier] = []
+
+    private var viewProj = matrix_identity_float4x4
+    private var invViewProj = matrix_identity_float4x4
+    private var cameraPos = SIMD3<Float>(0, 20, 10)
+    private var viewSize = CGSize(width: 1, height: 1)
+
+    private var time: Float = 0
+    private var lastTimestamp: CFTimeInterval?
+    private var needsReset = true
+    private var purrLevel: Float = 0
+    private var lastPurrPublish: CFTimeInterval = 0
+
+    /// `-demo YES` launch argument: a virtual finger strokes the fur (for CI screenshots).
+    private let demoMode = UserDefaults.standard.bool(forKey: "demo")
+    private static let demoToken = NSObject()
+    private var demoTime: Float = 0
+
+    // MARK: Init
+
+    init?(view: MTKView, settings: FurSettings) {
+        guard let device = view.device ?? MTLCreateSystemDefaultDevice(),
+              let queue = device.makeCommandQueue(),
+              let library = device.makeDefaultLibrary(),
+              let simulateFn = library.makeFunction(name: "furSimulate"),
+              let resetFn = library.makeFunction(name: "furReset"),
+              let hairV = library.makeFunction(name: "hairVertex"),
+              let hairF = library.makeFunction(name: "hairFragment"),
+              let skinV = library.makeFunction(name: "skinVertex"),
+              let skinF = library.makeFunction(name: "skinFragment")
+        else { return nil }
+
+        self.device = device
+        self.queue = queue
+        self.settings = settings
+
+        view.device = device
+        view.colorPixelFormat = .bgra8Unorm
+        view.depthStencilPixelFormat = .depth32Float
+        view.sampleCount = Self.sampleCount
+        view.clearColor = MTLClearColor(red: 0.07, green: 0.065, blue: 0.065, alpha: 1)
+        view.preferredFramesPerSecond = 60
+
+        do {
+            simulatePipeline = try device.makeComputePipelineState(function: simulateFn)
+            resetPipeline = try device.makeComputePipelineState(function: resetFn)
+
+            let hairDesc = MTLRenderPipelineDescriptor()
+            hairDesc.label = "Hair"
+            hairDesc.vertexFunction = hairV
+            hairDesc.fragmentFunction = hairF
+            hairDesc.colorAttachments[0].pixelFormat = view.colorPixelFormat
+            hairDesc.depthAttachmentPixelFormat = view.depthStencilPixelFormat
+            hairDesc.rasterSampleCount = Self.sampleCount
+            hairPipeline = try device.makeRenderPipelineState(descriptor: hairDesc)
+
+            let skinDesc = MTLRenderPipelineDescriptor()
+            skinDesc.label = "Skin"
+            skinDesc.vertexFunction = skinV
+            skinDesc.fragmentFunction = skinF
+            skinDesc.colorAttachments[0].pixelFormat = view.colorPixelFormat
+            skinDesc.depthAttachmentPixelFormat = view.depthStencilPixelFormat
+            skinDesc.rasterSampleCount = Self.sampleCount
+            skinPipeline = try device.makeRenderPipelineState(descriptor: skinDesc)
+        } catch {
+            print("FurSim: pipeline error \(error)")
+            return nil
+        }
+
+        let depthDesc = MTLDepthStencilDescriptor()
+        depthDesc.depthCompareFunction = .less
+        depthDesc.isDepthWriteEnabled = true
+        guard let depthState = device.makeDepthStencilState(descriptor: depthDesc) else { return nil }
+        self.depthState = depthState
+
+        super.init()
+
+        buildSkin()
+        if motion.isDeviceMotionAvailable {
+            motion.deviceMotionUpdateInterval = 1.0 / 60.0
+            motion.startDeviceMotionUpdates()
+        }
+    }
+
+    deinit {
+        motion.stopDeviceMotionUpdates()
+    }
+
+    // MARK: Coat generation
+
+    /// Direction the fur lies in on the skin: towards the tail (+Z) and slightly away from the spine.
+    private static func grain(x: Float, z: Float) -> SIMD2<Float> {
+        simd_normalize(SIMD2<Float>(0.12 * x + 0.2 * sinf(z * 0.4), 1))
+    }
+
+    private static func surfaceHeight(x: Float) -> Float {
+        -curvature * x * x
+    }
+
+    private static func surfaceNormal(x: Float) -> SIMD3<Float> {
+        simd_normalize(SIMD3<Float>(2 * curvature * x, 1, 0))
+    }
+
+    private func buildCoat(quality: FurQuality) {
+        let target = quality.strandCount
+        let width = 2 * Self.halfWidth
+        let depth = Self.zMax - Self.zMin
+        let cols = max(1, Int((Float(target) * width / depth).squareRoot()))
+        let rows = max(1, target / cols)
+        let count = cols * rows
+
+        var rng = SplitMix64(seed: 0xF00D_CA75)
+        var strands = [FurStrand]()
+        strands.reserveCapacity(count)
+
+        let cellW = width / Float(cols)
+        let cellD = depth / Float(rows)
+
+        for r in 0..<rows {
+            for c in 0..<cols {
+                let x = -Self.halfWidth + (Float(c) + rng.unit()) * cellW
+                let z = Self.zMin + (Float(r) + rng.unit()) * cellD
+                let y = Self.surfaceHeight(x: x)
+                let n = Self.surfaceNormal(x: x)
+
+                // Lying direction: the grain with a bit of randomness, projected on the skin, lifted a little.
+                let g = Self.grain(x: x, z: z)
+                let angle = (rng.unit() - 0.5) * 0.35
+                let ca = cosf(angle), sa = sinf(angle)
+                let gr = SIMD2<Float>(g.x * ca - g.y * sa, g.x * sa + g.y * ca)
+                var flat = SIMD3<Float>(gr.x, 0, gr.y)
+                flat = simd_normalize(flat - n * simd_dot(flat, n))
+                let natural = simd_normalize(flat * 0.85 + n * (0.28 + rng.unit() * 0.12))
+
+                let length = Self.baseLength * (0.75 + rng.unit() * 0.4)
+                let widthScale = 0.7 + rng.unit() * 0.6
+                let seed = rng.unit()
+
+                strands.append(FurStrand(
+                    rootPos: SIMD4<Float>(x, y, z, length),
+                    normal: SIMD4<Float>(n, seed),
+                    groom: SIMD4<Float>(natural, 0),
+                    natural: SIMD4<Float>(natural, widthScale)
+                ))
+            }
+        }
+
+        let nodeBytes = MemoryLayout<SIMD4<Float>>.stride * count * Self.nodes
+        strandBuffer = strands.withUnsafeBytes { raw in
+            device.makeBuffer(bytes: raw.baseAddress!, length: raw.count, options: .storageModeShared)
+        }
+        posBuffer = device.makeBuffer(length: nodeBytes, options: .storageModePrivate)
+        prevBuffer = device.makeBuffer(length: nodeBytes, options: .storageModePrivate)
+        strandBuffer?.label = "Strands"
+        posBuffer?.label = "Positions"
+        prevBuffer?.label = "Previous positions"
+
+        strandCount = count
+        builtQuality = quality
+        needsReset = true
+    }
+
+    private func buildSkin() {
+        let nx = 48, nz = 160
+        let margin: Float = 1.0
+        var verts = [SIMD4<Float>]()
+        verts.reserveCapacity((nx + 1) * (nz + 1))
+        for j in 0...nz {
+            let z = (Self.zMin - margin) + (Self.zMax - Self.zMin + 2 * margin) * Float(j) / Float(nz)
+            for i in 0...nx {
+                let x = -(Self.halfWidth + margin) + 2 * (Self.halfWidth + margin) * Float(i) / Float(nx)
+                // Slightly below the roots so hair never pokes through it.
+                verts.append(SIMD4<Float>(x, Self.surfaceHeight(x: x) - 0.01, z, 1))
+            }
+        }
+        var indices = [UInt32]()
+        indices.reserveCapacity(nx * nz * 6)
+        for j in 0..<nz {
+            for i in 0..<nx {
+                let a = UInt32(j * (nx + 1) + i)
+                let b = a + 1
+                let c = a + UInt32(nx + 1)
+                let d = c + 1
+                indices.append(contentsOf: [a, c, b, b, c, d])
+            }
+        }
+        skinVertexBuffer = verts.withUnsafeBytes { raw in
+            device.makeBuffer(bytes: raw.baseAddress!, length: raw.count, options: .storageModeShared)
+        }
+        skinIndexBuffer = indices.withUnsafeBytes { raw in
+            device.makeBuffer(bytes: raw.baseAddress!, length: raw.count, options: .storageModeShared)
+        }
+        skinIndexCount = indices.count
+    }
+
+    // MARK: Camera & picking
+
+    private func updateCamera(size: CGSize) {
+        guard size.width > 0, size.height > 0 else { return }
+        viewSize = size
+        let aspect = Float(size.width / size.height)
+        let fovy: Float = 40 * .pi / 180
+        let tilt: Float = 0.42                       // camera tilt from straight down
+        let target = SIMD3<Float>(0, 0, 0)
+        // Fit the width of the back on screen.
+        let dist = max(4.8 / (tanf(fovy * 0.5) * aspect), 14)
+        cameraPos = target + SIMD3<Float>(0, cosf(tilt), sinf(tilt)) * dist
+
+        let view = float4x4.lookAt(eye: cameraPos, target: target, up: SIMD3<Float>(0, 1, 0))
+        let proj = float4x4.perspective(fovyRadians: fovy, aspect: aspect, near: 1, far: 100)
+        viewProj = proj * view
+        invViewProj = viewProj.inverse
+    }
+
+    /// Ray-cast a point in view coordinates (points) onto the skin.
+    private func skinPoint(at location: CGPoint) -> SIMD3<Float>? {
+        let x = Float(location.x / viewSize.width) * 2 - 1
+        let y = 1 - Float(location.y / viewSize.height) * 2
+        let nearH = invViewProj * SIMD4<Float>(x, y, 0, 1)
+        let farH = invViewProj * SIMD4<Float>(x, y, 1, 1)
+        let origin = nearH.xyz / nearH.w
+        let dir = simd_normalize(farH.xyz / farH.w - origin)
+        guard abs(dir.y) > 1e-4 else { return nil }
+
+        var t = (0 - origin.y) / dir.y
+        for _ in 0..<4 {
+            let px = origin.x + dir.x * t
+            t = (Self.surfaceHeight(x: px) - origin.y) / dir.y
+        }
+        guard t > 0 else { return nil }
+        return origin + dir * t
+    }
+
+    // MARK: Touches
+
+    func touchesBegan(_ set: Set<UITouch>, in view: UIView) {
+        for touch in set {
+            let id = ObjectIdentifier(touch)
+            guard touchOrder.count < Self.maxTouches,
+                  let p = skinPoint(at: touch.location(in: view)) else { continue }
+            touches[id] = TouchState(current: p, lastFrame: p)
+            touchOrder.append(id)
+        }
+    }
+
+    func touchesMoved(_ set: Set<UITouch>, in view: UIView) {
+        for touch in set {
+            let id = ObjectIdentifier(touch)
+            guard touches[id] != nil, let p = skinPoint(at: touch.location(in: view)) else { continue }
+            touches[id]?.current = p
+        }
+    }
+
+    func touchesEnded(_ set: Set<UITouch>, in view: UIView) {
+        for touch in set {
+            let id = ObjectIdentifier(touch)
+            touches[id] = nil
+            touchOrder.removeAll { $0 == id }
+        }
+    }
+
+    // MARK: MTKViewDelegate
+
+    func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {
+        updateCamera(size: view.bounds.size)
+    }
+
+    func draw(in view: MTKView) {
+        if builtQuality != settings.quality {
+            buildCoat(quality: settings.quality)
+        }
+        if settings.resetRequested {
+            settings.resetRequested = false
+            needsReset = true
+        }
+        guard let strandBuffer, let posBuffer, let prevBuffer,
+              let skinVertexBuffer, let skinIndexBuffer, strandCount > 0 else { return }
+
+        let now = CACurrentMediaTime()
+        let frameDt = Float(min(max(now - (lastTimestamp ?? now - 1.0 / 60.0), 1.0 / 240.0), 1.0 / 20.0))
+        lastTimestamp = now
+        time += frameDt
+
+        if view.bounds.size != viewSize { updateCamera(size: view.bounds.size) }
+
+        // Gravity follows the phone's tilt (portrait). Device: x right, y up the screen, z out of the screen.
+        var g = SIMD3<Float>(0, -1, 0)
+        if settings.tiltGravity, let m = motion.deviceMotion {
+            g = SIMD3<Float>(Float(m.gravity.x), Float(m.gravity.z), Float(-m.gravity.y))
+        }
+        let gravity = g * 981 * Self.gravityScale
+
+        // The cat breathes; a purring cat breathes a little deeper.
+        let breath: Float = settings.breathing
+            ? sinf(time * 2 * .pi * 0.28) * (0.06 + 0.04 * purrLevel)
+            : 0
+
+        var u = FurUniforms()
+        u.viewProj = viewProj
+        u.cameraPos = SIMD4<Float>(cameraPos, 1)
+        u.lightDir = SIMD4<Float>(simd_normalize(SIMD3<Float>(-0.45, 1.0, 0.25)), 0)
+        u.gravity = SIMD4<Float>(gravity, Self.subStepDt)
+        u.params0 = SIMD4<Float>(Float(settings.length), Float(settings.strength), Float(settings.tool.rawValue), time)
+        u.params1 = SIMD4<Float>(0, Float(settings.coat.rawValue), 0.06, 0.0004)
+        u.surface = SIMD4<Float>(Self.curvature, breath, 1.0, Self.hairWidth)
+
+        if demoMode { updateDemoTouch(frameDt: frameDt) }
+
+        let active: [TouchState] = touchOrder.prefix(Self.maxTouches).compactMap { touches[$0] }
+        var count32 = UInt32(strandCount)
+
+        guard let commandBuffer = queue.makeCommandBuffer() else { return }
+        commandBuffer.label = "Fur frame"
+
+        if let compute = commandBuffer.makeComputeCommandEncoder() {
+            // Uniform threadgroups (the kernels skip ids past the end), works on every GPU and the simulator.
+            let threadWidth = min(simulatePipeline.maxTotalThreadsPerThreadgroup,
+                                  resetPipeline.maxTotalThreadsPerThreadgroup, 256)
+            let group = MTLSize(width: threadWidth, height: 1, depth: 1)
+            let groups = MTLSize(width: (strandCount + threadWidth - 1) / threadWidth, height: 1, depth: 1)
+
+            compute.setBuffer(strandBuffer, offset: 0, index: 0)
+            compute.setBuffer(posBuffer, offset: 0, index: 1)
+            compute.setBuffer(prevBuffer, offset: 0, index: 2)
+            compute.setBytes(&count32, length: MemoryLayout<UInt32>.stride, index: 4)
+
+            if needsReset {
+                needsReset = false
+                compute.setComputePipelineState(resetPipeline)
+                compute.setBytes(&u, length: MemoryLayout<FurUniforms>.stride, index: 3)
+                compute.dispatchThreadgroups(groups, threadsPerThreadgroup: group)
+            }
+
+            compute.setComputePipelineState(simulatePipeline)
+            let radius = settings.tool.radius
+            for step in 0..<Self.subSteps {
+                let f = Float(step + 1) / Float(Self.subSteps)
+                u.params1.x = Float(active.count)
+                withUnsafeMutableBytes(of: &u.touches) { raw in
+                    let slots = raw.bindMemory(to: FurTouch.self)
+                    for (i, t) in active.enumerated() {
+                        let p = simd_mix(t.lastFrame, t.current, SIMD3<Float>(repeating: f))
+                        let v = (t.current - t.lastFrame) / Float(Self.subSteps)
+                        slots[i] = FurTouch(position: SIMD4<Float>(p, 1), velocity: SIMD4<Float>(v, radius))
+                    }
+                }
+                compute.setBytes(&u, length: MemoryLayout<FurUniforms>.stride, index: 3)
+                compute.dispatchThreadgroups(groups, threadsPerThreadgroup: group)
+            }
+            compute.endEncoding()
+        }
+
+        if let rpd = view.currentRenderPassDescriptor, let drawable = view.currentDrawable {
+            rpd.depthAttachment.clearDepth = 1
+            if let enc = commandBuffer.makeRenderCommandEncoder(descriptor: rpd) {
+                enc.setDepthStencilState(depthState)
+                enc.setCullMode(.none)
+
+                enc.setRenderPipelineState(skinPipeline)
+                enc.setVertexBuffer(skinVertexBuffer, offset: 0, index: 0)
+                enc.setVertexBytes(&u, length: MemoryLayout<FurUniforms>.stride, index: 1)
+                enc.setFragmentBytes(&u, length: MemoryLayout<FurUniforms>.stride, index: 0)
+                enc.drawIndexedPrimitives(type: .triangle, indexCount: skinIndexCount,
+                                          indexType: .uint32, indexBuffer: skinIndexBuffer, indexBufferOffset: 0)
+
+                enc.setRenderPipelineState(hairPipeline)
+                enc.setVertexBuffer(posBuffer, offset: 0, index: 0)
+                enc.setVertexBuffer(strandBuffer, offset: 0, index: 1)
+                enc.setVertexBytes(&u, length: MemoryLayout<FurUniforms>.stride, index: 2)
+                enc.setFragmentBytes(&u, length: MemoryLayout<FurUniforms>.stride, index: 0)
+                enc.drawPrimitives(type: .triangleStrip, vertexStart: 0,
+                                   vertexCount: Self.nodes * 2, instanceCount: strandCount)
+                enc.endEncoding()
+            }
+            commandBuffer.present(drawable)
+        }
+        commandBuffer.commit()
+
+        updatePurr(active: active, frameDt: frameDt, now: now)
+
+        for id in touchOrder {
+            if let cur = touches[id]?.current { touches[id]?.lastFrame = cur }
+        }
+    }
+
+    // MARK: Demo finger
+
+    /// A 3 s stroke down the back along a gentle S-curve, then a 1 s pause.
+    private func updateDemoTouch(frameDt: Float) {
+        let id = ObjectIdentifier(Self.demoToken)
+        let period: Float = 4
+        let strokeTime: Float = 3
+        let previous = demoTime
+        demoTime = (demoTime + frameDt).truncatingRemainder(dividingBy: period)
+        let restarted = demoTime < previous
+
+        if demoTime < strokeTime {
+            let f = demoTime / strokeTime
+            let p = SIMD3<Float>(1.8 * sinf(f * 4.0), 0, -9 + 15 * f)
+            let point = SIMD3<Float>(p.x, Self.surfaceHeight(x: p.x), p.z)
+            if touches[id] == nil || restarted {
+                touches[id] = TouchState(current: point, lastFrame: point)
+                if !touchOrder.contains(id) { touchOrder.append(id) }
+            } else {
+                touches[id]?.current = point
+            }
+        } else if touches[id] != nil {
+            touches[id] = nil
+            touchOrder.removeAll { $0 == id }
+        }
+    }
+
+    // MARK: Purring
+
+    /// Stroking along the fur makes the cat purr, against the fur makes it stop.
+    private func updatePurr(active: [TouchState], frameDt: Float, now: CFTimeInterval) {
+        var along: Float = 0
+        var moving = false
+        for t in active {
+            let v = SIMD2<Float>(t.current.x - t.lastFrame.x, t.current.z - t.lastFrame.z)
+            let speed = simd_length(v) / max(frameDt, 1e-4)
+            if speed > 1.5 {
+                moving = true
+                along += simd_dot(v / simd_length(v), Self.grain(x: t.current.x, z: t.current.z))
+            }
+        }
+        if moving {
+            let gain: Float = settings.tool == .hand ? 0.45 : 0.25
+            if along > 0.2 {
+                purrLevel = min(1, purrLevel + frameDt * gain)
+            } else if along < -0.2 {
+                purrLevel = max(0, purrLevel - frameDt * 0.9)
+            }
+        } else {
+            purrLevel = max(0, purrLevel - frameDt * (active.isEmpty ? 0.12 : 0.04))
+        }
+
+        purr.setLevel(settings.purrEnabled ? purrLevel : 0)
+
+        if now - lastPurrPublish > 0.1 {
+            lastPurrPublish = now
+            let shown = Double(purrLevel)
+            if abs(settings.purrLevel - shown) > 0.02 || (shown == 0 && settings.purrLevel != 0) {
+                settings.purrLevel = shown
+            }
+        }
+    }
+}
