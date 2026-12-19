@@ -47,7 +47,7 @@ jobs:
           test -d build/Build/Products/Debug-iphonesimulator/FurSim.app
 
       - name: Screenshots
-        run: ./ci/screenshots.sh build/Build/Products/Debug-iphonesimulator/FurSim.app screenshots "$UDID"
+        run: bash ci/screenshots.sh build/Build/Products/Debug-iphonesimulator/FurSim.app screenshots "$UDID"
 
       - name: Upload screenshots
         if: always()
