@@ -45,6 +45,8 @@ final class PettingViewModel {
     @ObservationIgnored private var lastPublish: Float = 0
     @ObservationIgnored private var clock: Float = 0
     @ObservationIgnored private var lastBondLevel = 0
+    /// `-keepControls YES` launch argument keeps the controls visible while petting (CI screenshots).
+    @ObservationIgnored private let keepControls = UserDefaults.standard.bool(forKey: "keepControls")
 
     init(renderer: FurRenderer?, sound: SoundscapeEngine, library: CatLibrary, settings: SettingsModel,
          subscriptions: SubscriptionService, router: AppRouter) {
@@ -130,7 +132,7 @@ final class PettingViewModel {
             let newPurr = Double(mood.purr)
             if abs(newPurr - purr) > 0.02 || (newPurr == 0 && purr != 0) { purr = newPurr }
             if isTouching != stats.isTouching { isTouching = stats.isTouching }
-            let dim = s.hideControlsWhilePetting && touchTime > 0.6
+            let dim = s.hideControlsWhilePetting && touchTime > 0.6 && !keepControls
             if controlsDimmed != dim { controlsDimmed = dim }
 
             let level = library.selected.bondLevel

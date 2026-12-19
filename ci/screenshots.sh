@@ -23,7 +23,7 @@ shot() {  # name, seconds to wait, launch args...
 xcrun simctl launch "$UDID" "$BUNDLE" -skipOnboarding YES; sleep 15
 
 shot 01-onboarding        8
-shot 02-petting-hand      6.5 -skipOnboarding YES -demo YES -strength 0.6 -catName Mochi -bondMinutes 9
+shot 02-petting-hand      6.5 -skipOnboarding YES -keepControls YES -demo YES -strength 0.6 -catName Mochi -bondMinutes 9
 shot 03-brush-silver      6.5 -skipOnboarding YES -premium YES -demo YES -tool 1 -coat silver -strength 0.8 -catName Smokey
 shot 04-photo-coat        12  -skipOnboarding YES -demoPhotoCoat YES -catName Luna -bondMinutes 3
 shot 05-add-cat-scan      12  -skipOnboarding YES -sheet newCat -scanDemo YES
