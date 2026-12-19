@@ -49,15 +49,26 @@ static inline float surfaceHeight(float3 p, constant FurUniforms& u) {
     return -u.surface.x * p.x * p.x + u.surface.y;
 }
 
-static inline float3 surfaceNormal(float3 p, constant FurUniforms& u) {
-    return normalize(float3(2.0 * u.surface.x * p.x, 1.0, 0.0));
-}
-
 /// Rest direction of node `t` (0 = root, 1 = tip): hair leaves the skin steeply
 /// and then lies down along the groom direction.
 static inline float3 restDirection(float3 n, float3 groom, float t) {
     float b = mix(0.25, 1.0, t);
     return normalize(mix(n, groom, b));
+}
+
+/// Coat texture coordinates of a root position on the patch.
+static inline float2 coatUV(float3 root, constant FurUniforms& u) {
+    return float2((root.x + u.patch.x) / (2.0 * u.patch.x),
+                  (root.z - u.patch.y) / (u.patch.z - u.patch.y));
+}
+
+/// Colour of a hair grown from the user's photo: the photo texture, a lighter tip and per-hair variation.
+static inline float3 photoCoatColor(float3 root, float seed, float t,
+                                    texture2d<float> coatTex, constant FurUniforms& u) {
+    constexpr sampler coatSampler(filter::linear, address::clamp_to_edge);
+    float3 c = coatTex.sample(coatSampler, coatUV(root, u), level(0.0)).rgb * u.patch.w;
+    c = mix(c, min(c * 1.18 + 0.03, float3(1.0)), smoothstep(0.7, 1.0, t) * 0.5);
+    return c * mix(0.88, 1.10, seed);
 }
 
 /// Coat colours. `t` is the position along the hair (0 root .. 1 tip).
@@ -78,7 +89,7 @@ static inline float3 coatColor(float3 root, float seed, int coat, float t) {
         c = mix(c, min(c * 1.25 + 0.05, float3(1.0)), smoothstep(0.65, 1.0, t) * (1.0 - s) * 0.6);
     } else if (coat == 2) {
         // Black
-        c = float3(0.045, 0.040, 0.045);
+        c = float3(0.095, 0.085, 0.09);
     } else if (coat == 3) {
         // White, slightly creamy at the root
         c = mix(float3(0.88, 0.82, 0.74), float3(0.96, 0.94, 0.91), smoothstep(0.0, 0.5, t));
@@ -195,7 +206,7 @@ kernel void furSimulate(device FurStrand*       strands [[buffer(0)]],
                         float speed = length(tv.xz);
                         float2 jitter = float2(hash21(float2(float(gid), float(i) + time * 7.0)),
                                                hash21(float2(float(i) * 3.7 + time * 5.0, float(gid) * 0.37))) - 0.5;
-                        np.xz += jitter * min(speed, segLen) * strength * 0.6 * w;
+                        np.xz += jitter * min(speed, segLen) * smoothstep(0.55, 1.0, strength) * 0.35 * w;
                         touched = max(touched, w);
                     }
                 }
@@ -217,7 +228,7 @@ kernel void furSimulate(device FurStrand*       strands [[buffer(0)]],
                         // Teeth gaps: pull hairs towards the nearest gap -> clumps and partings.
                         float spacing = 0.18;
                         float gapCenter = (floor(b / spacing) + 0.5) * spacing;
-                        np.xz += lat * (gapCenter - b) * 0.25 * edge;
+                        np.xz += lat * (gapCenter - b) * 0.1 * edge;
                         touched = max(touched, edge);
                     }
                 }
@@ -270,7 +281,8 @@ vertex HairOut hairVertex(uint vid [[vertex_id]],
                           uint iid [[instance_id]],
                           const device float4*    pos     [[buffer(0)]],
                           const device FurStrand* strands [[buffer(1)]],
-                          constant FurUniforms&   u       [[buffer(2)]])
+                          constant FurUniforms&   u       [[buffer(2)]],
+                          texture2d<float>        coatTex [[texture(0)]])
 {
     uint node = vid >> 1;
     float side = (vid & 1u) ? 1.0 : -1.0;
@@ -299,7 +311,9 @@ vertex HairOut hairVertex(uint vid [[vertex_id]],
     out.position = u.viewProj * float4(wp, 1.0);
     out.worldPos = wp;
     out.tangent = t;
-    out.color = coatColor(s.rootPos.xyz, s.normal.w, int(u.params1.y + 0.5), tt);
+    int coat = int(u.params1.y + 0.5);
+    out.color = coat == FUR_COAT_PHOTO ? photoCoatColor(s.rootPos.xyz, s.normal.w, tt, coatTex, u)
+                                       : coatColor(s.rootPos.xyz, s.normal.w, coat, tt);
     out.ao = mix(0.22, 1.0, pow(rel, 0.8)) * mix(0.75, 1.0, tt);
     return out;
 }
@@ -345,8 +359,11 @@ vertex SkinOut skinVertex(uint vid [[vertex_id]],
 }
 
 fragment float4 skinFragment(SkinOut in [[stage_in]],
-                             constant FurUniforms& u [[buffer(0)]])
+                             constant FurUniforms& u [[buffer(0)]],
+                             texture2d<float> coatTex [[texture(0)]])
 {
-    float3 c = coatColor(in.worldPos, 0.5, int(u.params1.y + 0.5), 0.0);
+    int coat = int(u.params1.y + 0.5);
+    float3 c = coat == FUR_COAT_PHOTO ? photoCoatColor(in.worldPos, 0.5, 0.0, coatTex, u)
+                                      : coatColor(in.worldPos, 0.5, coat, 0.0);
     return float4(c * 0.2, 1.0);
 }

@@ -2,8 +2,10 @@
 //  FurRenderer.swift
 //  FurSim
 //
-//  Owns the Metal state: generates the coat, runs the GPU simulation every frame,
-//  turns finger touches into tool positions on the skin and draws skin + hair.
+//  Fur engine (service layer). Owns the Metal state: generates the coat, runs the GPU
+//  simulation every frame, turns finger touches into tool positions on the skin and draws
+//  skin + hair. It knows nothing about the UI: the view model feeds it `parameters`
+//  and receives `FurFrameStats` through `onFrame`.
 //
 
 import CoreMotion
@@ -12,33 +14,58 @@ import QuartzCore
 import simd
 import UIKit
 
-protocol FurTouchHandler: AnyObject {
-    func touchesBegan(_ touches: Set<UITouch>, in view: UIView)
-    func touchesMoved(_ touches: Set<UITouch>, in view: UIView)
-    func touchesEnded(_ touches: Set<UITouch>, in view: UIView)
+/// Everything the view model controls. Plain value, set every time something changes.
+struct FurRenderParameters: Equatable {
+    var tool: FurTool = .hand
+    var strength: Float = 0.5
+    var lengthScale: Float = 1.0
+    var coatIndex: Int = CoatPreset.ginger.shaderIndex
+    var quality: FurQuality = .medium
+    var tiltGravity = true
+    var breathing = true
+    /// 0...1, a purring cat breathes a little deeper.
+    var purr: Float = 0
 }
 
-final class FurRenderer: NSObject, MTKViewDelegate, FurTouchHandler {
+/// What happened during one frame, reported to the view model.
+struct FurFrameStats {
+    var isTouching: Bool
+    /// Finger speed on the skin, cm/s (fastest finger).
+    var strokeSpeed: Float
+    /// -1 (against the fur) ... 1 (along the fur), only meaningful while moving.
+    var alongGrain: Float
+    var frameDuration: Float
+}
+
+@MainActor
+final class FurRenderer: NSObject, MTKViewDelegate {
 
     // MARK: Scene constants (centimetres)
 
-    private static let halfWidth: Float = 6.5      // across the back (X)
-    private static let zMin: Float = -15.0         // far edge (head side, top of the screen)
-    private static let zMax: Float = 12.0          // near edge (tail side, bottom of the screen)
-    private static let curvature: Float = 0.018    // how round the back is
-    private static let baseLength: Float = 2.0     // average hair length
-    private static let hairWidth: Float = 0.022    // hair width at the root
+    static let halfWidth: Float = 6.5      // across the back (X)
+    static let zMin: Float = -15.0         // far edge (head side, top of the screen)
+    static let zMax: Float = 12.0          // near edge (tail side, bottom of the screen)
+    private static let curvature: Float = 0.018
+    private static let baseLength: Float = 2.0
+    private static let hairWidth: Float = 0.022
     private static let subSteps = 2
     private static let subStepDt: Float = 1.0 / 120.0
-    private static let gravityScale: Float = 0.08  // softened gravity, real hair is stiffer than a chain
+    private static let gravityScale: Float = 0.08
     private static let sampleCount = 4
+    private static let colorFormat = MTLPixelFormat.bgra8Unorm
+    private static let depthFormat = MTLPixelFormat.depth32Float
 
     private static var nodes: Int { Int(FUR_NODES) }
     private static var maxTouches: Int { Int(FUR_MAX_TOUCHES) }
 
+    // MARK: Public interface
+
+    var parameters = FurRenderParameters()
+    var onFrame: (@MainActor (FurFrameStats) -> Void)?
+
     // MARK: Metal
 
-    private let device: MTLDevice
+    let device: MTLDevice
     private let queue: MTLCommandQueue
     private let simulatePipeline: MTLComputePipelineState
     private let resetPipeline: MTLComputePipelineState
@@ -56,15 +83,18 @@ final class FurRenderer: NSObject, MTKViewDelegate, FurTouchHandler {
     private var skinIndexBuffer: MTLBuffer?
     private var skinIndexCount = 0
 
+    private var coatTexture: MTLTexture
+    private let placeholderTexture: MTLTexture
+    private var photoBrightness: Float = 1.15
+
     // MARK: State
 
-    private let settings: FurSettings
     private let motion = CMMotionManager()
-    private let purr = PurrEngine()
 
     private struct TouchState {
         var current: SIMD3<Float>
         var lastFrame: SIMD3<Float>
+        var radiusScale: Float
     }
     private var touches: [ObjectIdentifier: TouchState] = [:]
     private var touchOrder: [ObjectIdentifier] = []
@@ -77,18 +107,16 @@ final class FurRenderer: NSObject, MTKViewDelegate, FurTouchHandler {
     private var time: Float = 0
     private var lastTimestamp: CFTimeInterval?
     private var needsReset = true
-    private var purrLevel: Float = 0
-    private var lastPurrPublish: CFTimeInterval = 0
 
-    /// `-demo YES` launch argument: a virtual finger strokes the fur (for CI screenshots).
+    /// `-demo YES` launch argument: a virtual finger strokes the fur (CI screenshots, App Store previews).
     private let demoMode = UserDefaults.standard.bool(forKey: "demo")
     private static let demoToken = NSObject()
     private var demoTime: Float = 0
 
     // MARK: Init
 
-    init?(view: MTKView, settings: FurSettings) {
-        guard let device = view.device ?? MTLCreateSystemDefaultDevice(),
+    init?(device: MTLDevice? = MTLCreateSystemDefaultDevice()) {
+        guard let device,
               let queue = device.makeCommandQueue(),
               let library = device.makeDefaultLibrary(),
               let simulateFn = library.makeFunction(name: "furSimulate"),
@@ -101,36 +129,12 @@ final class FurRenderer: NSObject, MTKViewDelegate, FurTouchHandler {
 
         self.device = device
         self.queue = queue
-        self.settings = settings
-
-        view.device = device
-        view.colorPixelFormat = .bgra8Unorm
-        view.depthStencilPixelFormat = .depth32Float
-        view.sampleCount = Self.sampleCount
-        view.clearColor = MTLClearColor(red: 0.07, green: 0.065, blue: 0.065, alpha: 1)
-        view.preferredFramesPerSecond = 60
 
         do {
             simulatePipeline = try device.makeComputePipelineState(function: simulateFn)
             resetPipeline = try device.makeComputePipelineState(function: resetFn)
-
-            let hairDesc = MTLRenderPipelineDescriptor()
-            hairDesc.label = "Hair"
-            hairDesc.vertexFunction = hairV
-            hairDesc.fragmentFunction = hairF
-            hairDesc.colorAttachments[0].pixelFormat = view.colorPixelFormat
-            hairDesc.depthAttachmentPixelFormat = view.depthStencilPixelFormat
-            hairDesc.rasterSampleCount = Self.sampleCount
-            hairPipeline = try device.makeRenderPipelineState(descriptor: hairDesc)
-
-            let skinDesc = MTLRenderPipelineDescriptor()
-            skinDesc.label = "Skin"
-            skinDesc.vertexFunction = skinV
-            skinDesc.fragmentFunction = skinF
-            skinDesc.colorAttachments[0].pixelFormat = view.colorPixelFormat
-            skinDesc.depthAttachmentPixelFormat = view.depthStencilPixelFormat
-            skinDesc.rasterSampleCount = Self.sampleCount
-            skinPipeline = try device.makeRenderPipelineState(descriptor: skinDesc)
+            hairPipeline = try Self.makeRenderPipeline(device: device, label: "Hair", vertex: hairV, fragment: hairF)
+            skinPipeline = try Self.makeRenderPipeline(device: device, label: "Skin", vertex: skinV, fragment: skinF)
         } catch {
             print("FurSim: pipeline error \(error)")
             return nil
@@ -139,8 +143,11 @@ final class FurRenderer: NSObject, MTKViewDelegate, FurTouchHandler {
         let depthDesc = MTLDepthStencilDescriptor()
         depthDesc.depthCompareFunction = .less
         depthDesc.isDepthWriteEnabled = true
-        guard let depthState = device.makeDepthStencilState(descriptor: depthDesc) else { return nil }
+        guard let depthState = device.makeDepthStencilState(descriptor: depthDesc),
+              let placeholder = Self.makePlaceholderTexture(device: device) else { return nil }
         self.depthState = depthState
+        self.placeholderTexture = placeholder
+        self.coatTexture = placeholder
 
         super.init()
 
@@ -151,8 +158,61 @@ final class FurRenderer: NSObject, MTKViewDelegate, FurTouchHandler {
         }
     }
 
-    deinit {
-        motion.stopDeviceMotionUpdates()
+    private static func makeRenderPipeline(device: MTLDevice, label: String,
+                                           vertex: MTLFunction, fragment: MTLFunction) throws -> MTLRenderPipelineState {
+        let desc = MTLRenderPipelineDescriptor()
+        desc.label = label
+        desc.vertexFunction = vertex
+        desc.fragmentFunction = fragment
+        desc.colorAttachments[0].pixelFormat = colorFormat
+        desc.depthAttachmentPixelFormat = depthFormat
+        desc.rasterSampleCount = sampleCount
+        return try device.makeRenderPipelineState(descriptor: desc)
+    }
+
+    private static func makePlaceholderTexture(device: MTLDevice) -> MTLTexture? {
+        let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: 1, height: 1, mipmapped: false)
+        desc.usage = .shaderRead
+        guard let tex = device.makeTexture(descriptor: desc) else { return nil }
+        var pixel: [UInt8] = [200, 140, 80, 255]
+        tex.replace(region: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0, withBytes: &pixel, bytesPerRow: 4)
+        return tex
+    }
+
+    /// Connects the engine to a view. Call once from the view layer.
+    func attach(to view: FurMTKView) {
+        view.device = device
+        view.colorPixelFormat = Self.colorFormat
+        view.depthStencilPixelFormat = Self.depthFormat
+        view.sampleCount = Self.sampleCount
+        view.clearColor = MTLClearColor(red: 0.07, green: 0.065, blue: 0.065, alpha: 1)
+        view.preferredFramesPerSecond = 60
+        view.delegate = self
+        view.touchHandler = self
+    }
+
+    // MARK: Commands from the view model
+
+    /// Combs every hair back to its natural direction.
+    func resetFur() {
+        needsReset = true
+    }
+
+    /// Sets (or clears) the coat texture made from a photo. Use with `coatIndex = CoatSource.photoShaderIndex`.
+    func setPhotoCoat(_ image: CGImage?, brightness: Float = 1.15) {
+        photoBrightness = brightness
+        guard let image else {
+            coatTexture = placeholderTexture
+            return
+        }
+        let loader = MTKTextureLoader(device: device)
+        if let tex = try? loader.newTexture(cgImage: image, options: [
+            .SRGB: false,
+            .textureUsage: NSNumber(value: MTLTextureUsage.shaderRead.rawValue),
+            .textureStorageMode: NSNumber(value: MTLStorageMode.private.rawValue)
+        ]) {
+            coatTexture = tex
+        }
     }
 
     // MARK: Coat generation
@@ -238,7 +298,6 @@ final class FurRenderer: NSObject, MTKViewDelegate, FurTouchHandler {
             let z = (Self.zMin - margin) + (Self.zMax - Self.zMin + 2 * margin) * Float(j) / Float(nz)
             for i in 0...nx {
                 let x = -(Self.halfWidth + margin) + 2 * (Self.halfWidth + margin) * Float(i) / Float(nx)
-                // Slightly below the roots so hair never pokes through it.
                 verts.append(SIMD4<Float>(x, Self.surfaceHeight(x: x) - 0.01, z, 1))
             }
         }
@@ -269,9 +328,8 @@ final class FurRenderer: NSObject, MTKViewDelegate, FurTouchHandler {
         viewSize = size
         let aspect = Float(size.width / size.height)
         let fovy: Float = 40 * .pi / 180
-        let tilt: Float = 0.42                       // camera tilt from straight down
+        let tilt: Float = 0.42
         let target = SIMD3<Float>(0, 0, 0)
-        // Fit the width of the back on screen.
         let dist = max(4.8 / (tanf(fovy * 0.5) * aspect), 14)
         cameraPos = target + SIMD3<Float>(0, cosf(tilt), sinf(tilt)) * dist
 
@@ -300,47 +358,24 @@ final class FurRenderer: NSObject, MTKViewDelegate, FurTouchHandler {
         return origin + dir * t
     }
 
-    // MARK: Touches
+    // MARK: MTKViewDelegate (MTKView calls these on the main thread)
 
-    func touchesBegan(_ set: Set<UITouch>, in view: UIView) {
-        for touch in set {
-            let id = ObjectIdentifier(touch)
-            guard touchOrder.count < Self.maxTouches,
-                  let p = skinPoint(at: touch.location(in: view)) else { continue }
-            touches[id] = TouchState(current: p, lastFrame: p)
-            touchOrder.append(id)
+    nonisolated func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {
+        MainActor.assumeIsolated {
+            updateCamera(size: view.bounds.size)
         }
     }
 
-    func touchesMoved(_ set: Set<UITouch>, in view: UIView) {
-        for touch in set {
-            let id = ObjectIdentifier(touch)
-            guard touches[id] != nil, let p = skinPoint(at: touch.location(in: view)) else { continue }
-            touches[id]?.current = p
+    nonisolated func draw(in view: MTKView) {
+        MainActor.assumeIsolated {
+            drawFrame(in: view)
         }
     }
 
-    func touchesEnded(_ set: Set<UITouch>, in view: UIView) {
-        for touch in set {
-            let id = ObjectIdentifier(touch)
-            touches[id] = nil
-            touchOrder.removeAll { $0 == id }
-        }
-    }
-
-    // MARK: MTKViewDelegate
-
-    func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {
-        updateCamera(size: view.bounds.size)
-    }
-
-    func draw(in view: MTKView) {
-        if builtQuality != settings.quality {
-            buildCoat(quality: settings.quality)
-        }
-        if settings.resetRequested {
-            settings.resetRequested = false
-            needsReset = true
+    private func drawFrame(in view: MTKView) {
+        let params = parameters
+        if builtQuality != params.quality {
+            buildCoat(quality: params.quality)
         }
         guard let strandBuffer, let posBuffer, let prevBuffer,
               let skinVertexBuffer, let skinIndexBuffer, strandCount > 0 else { return }
@@ -354,14 +389,13 @@ final class FurRenderer: NSObject, MTKViewDelegate, FurTouchHandler {
 
         // Gravity follows the phone's tilt (portrait). Device: x right, y up the screen, z out of the screen.
         var g = SIMD3<Float>(0, -1, 0)
-        if settings.tiltGravity, let m = motion.deviceMotion {
+        if params.tiltGravity, let m = motion.deviceMotion {
             g = SIMD3<Float>(Float(m.gravity.x), Float(m.gravity.z), Float(-m.gravity.y))
         }
         let gravity = g * 981 * Self.gravityScale
 
-        // The cat breathes; a purring cat breathes a little deeper.
-        let breath: Float = settings.breathing
-            ? sinf(time * 2 * .pi * 0.28) * (0.06 + 0.04 * purrLevel)
+        let breath: Float = params.breathing
+            ? sinf(time * 2 * .pi * 0.28) * (0.06 + 0.04 * params.purr)
             : 0
 
         var u = FurUniforms()
@@ -369,9 +403,10 @@ final class FurRenderer: NSObject, MTKViewDelegate, FurTouchHandler {
         u.cameraPos = SIMD4<Float>(cameraPos, 1)
         u.lightDir = SIMD4<Float>(simd_normalize(SIMD3<Float>(-0.45, 1.0, 0.25)), 0)
         u.gravity = SIMD4<Float>(gravity, Self.subStepDt)
-        u.params0 = SIMD4<Float>(Float(settings.length), Float(settings.strength), Float(settings.tool.rawValue), time)
-        u.params1 = SIMD4<Float>(0, Float(settings.coat.rawValue), 0.06, 0.0004)
+        u.params0 = SIMD4<Float>(params.lengthScale, params.strength, Float(params.tool.rawValue), time)
+        u.params1 = SIMD4<Float>(0, Float(params.coatIndex), 0.035, 0.0004)
         u.surface = SIMD4<Float>(Self.curvature, breath, 1.0, Self.hairWidth)
+        u.patch = SIMD4<Float>(Self.halfWidth, Self.zMin, Self.zMax, photoBrightness)
 
         if demoMode { updateDemoTouch(frameDt: frameDt) }
 
@@ -382,7 +417,7 @@ final class FurRenderer: NSObject, MTKViewDelegate, FurTouchHandler {
         commandBuffer.label = "Fur frame"
 
         if let compute = commandBuffer.makeComputeCommandEncoder() {
-            // Uniform threadgroups (the kernels skip ids past the end), works on every GPU and the simulator.
+            // Uniform threadgroups (the kernels skip ids past the end): works on every GPU and the simulator.
             let threadWidth = min(simulatePipeline.maxTotalThreadsPerThreadgroup,
                                   resetPipeline.maxTotalThreadsPerThreadgroup, 256)
             let group = MTLSize(width: threadWidth, height: 1, depth: 1)
@@ -401,7 +436,7 @@ final class FurRenderer: NSObject, MTKViewDelegate, FurTouchHandler {
             }
 
             compute.setComputePipelineState(simulatePipeline)
-            let radius = settings.tool.radius
+            let baseRadius = params.tool.radius
             for step in 0..<Self.subSteps {
                 let f = Float(step + 1) / Float(Self.subSteps)
                 u.params1.x = Float(active.count)
@@ -410,7 +445,8 @@ final class FurRenderer: NSObject, MTKViewDelegate, FurTouchHandler {
                     for (i, t) in active.enumerated() {
                         let p = simd_mix(t.lastFrame, t.current, SIMD3<Float>(repeating: f))
                         let v = (t.current - t.lastFrame) / Float(Self.subSteps)
-                        slots[i] = FurTouch(position: SIMD4<Float>(p, 1), velocity: SIMD4<Float>(v, radius))
+                        slots[i] = FurTouch(position: SIMD4<Float>(p, 1),
+                                            velocity: SIMD4<Float>(v, baseRadius * t.radiusScale))
                     }
                 }
                 compute.setBytes(&u, length: MemoryLayout<FurUniforms>.stride, index: 3)
@@ -429,6 +465,7 @@ final class FurRenderer: NSObject, MTKViewDelegate, FurTouchHandler {
                 enc.setVertexBuffer(skinVertexBuffer, offset: 0, index: 0)
                 enc.setVertexBytes(&u, length: MemoryLayout<FurUniforms>.stride, index: 1)
                 enc.setFragmentBytes(&u, length: MemoryLayout<FurUniforms>.stride, index: 0)
+                enc.setFragmentTexture(coatTexture, index: 0)
                 enc.drawIndexedPrimitives(type: .triangle, indexCount: skinIndexCount,
                                           indexType: .uint32, indexBuffer: skinIndexBuffer, indexBufferOffset: 0)
 
@@ -436,6 +473,7 @@ final class FurRenderer: NSObject, MTKViewDelegate, FurTouchHandler {
                 enc.setVertexBuffer(posBuffer, offset: 0, index: 0)
                 enc.setVertexBuffer(strandBuffer, offset: 0, index: 1)
                 enc.setVertexBytes(&u, length: MemoryLayout<FurUniforms>.stride, index: 2)
+                enc.setVertexTexture(coatTexture, index: 0)
                 enc.setFragmentBytes(&u, length: MemoryLayout<FurUniforms>.stride, index: 0)
                 enc.drawPrimitives(type: .triangleStrip, vertexStart: 0,
                                    vertexCount: Self.nodes * 2, instanceCount: strandCount)
@@ -445,11 +483,31 @@ final class FurRenderer: NSObject, MTKViewDelegate, FurTouchHandler {
         }
         commandBuffer.commit()
 
-        updatePurr(active: active, frameDt: frameDt, now: now)
+        onFrame?(makeStats(active: active, frameDt: frameDt))
 
         for id in touchOrder {
             if let cur = touches[id]?.current { touches[id]?.lastFrame = cur }
         }
+    }
+
+    private func makeStats(active: [TouchState], frameDt: Float) -> FurFrameStats {
+        var maxSpeed: Float = 0
+        var along: Float = 0
+        var movingCount: Float = 0
+        for t in active {
+            let v = SIMD2<Float>(t.current.x - t.lastFrame.x, t.current.z - t.lastFrame.z)
+            let dist = simd_length(v)
+            let speed = dist / max(frameDt, 1e-4)
+            maxSpeed = max(maxSpeed, speed)
+            if speed > 1.5 {
+                along += simd_dot(v / dist, Self.grain(x: t.current.x, z: t.current.z))
+                movingCount += 1
+            }
+        }
+        return FurFrameStats(isTouching: !active.isEmpty,
+                             strokeSpeed: maxSpeed,
+                             alongGrain: movingCount > 0 ? along / movingCount : 0,
+                             frameDuration: frameDt)
     }
 
     // MARK: Demo finger
@@ -465,10 +523,10 @@ final class FurRenderer: NSObject, MTKViewDelegate, FurTouchHandler {
 
         if demoTime < strokeTime {
             let f = demoTime / strokeTime
-            let p = SIMD3<Float>(1.8 * sinf(f * 4.0), 0, -9 + 15 * f)
-            let point = SIMD3<Float>(p.x, Self.surfaceHeight(x: p.x), p.z)
+            let x = 1.8 * sinf(f * 4.0)
+            let point = SIMD3<Float>(x, Self.surfaceHeight(x: x), -9 + 15 * f)
             if touches[id] == nil || restarted {
-                touches[id] = TouchState(current: point, lastFrame: point)
+                touches[id] = TouchState(current: point, lastFrame: point, radiusScale: 1)
                 if !touchOrder.contains(id) { touchOrder.append(id) }
             } else {
                 touches[id]?.current = point
@@ -478,40 +536,43 @@ final class FurRenderer: NSObject, MTKViewDelegate, FurTouchHandler {
             touchOrder.removeAll { $0 == id }
         }
     }
+}
 
-    // MARK: Purring
+// MARK: - Touch input
 
-    /// Stroking along the fur makes the cat purr, against the fur makes it stop.
-    private func updatePurr(active: [TouchState], frameDt: Float, now: CFTimeInterval) {
-        var along: Float = 0
-        var moving = false
-        for t in active {
-            let v = SIMD2<Float>(t.current.x - t.lastFrame.x, t.current.z - t.lastFrame.z)
-            let speed = simd_length(v) / max(frameDt, 1e-4)
-            if speed > 1.5 {
-                moving = true
-                along += simd_dot(v / simd_length(v), Self.grain(x: t.current.x, z: t.current.z))
-            }
+extension FurRenderer: FurTouchHandler {
+
+    /// Bigger contact area (a flat finger) means a bigger palm or brush.
+    private static func radiusScale(for touch: UITouch) -> Float {
+        let r = Float(touch.majorRadius)
+        guard r > 0 else { return 1 }
+        return min(max(r / 22, 0.75), 1.5)
+    }
+
+    func touchesBegan(_ set: Set<UITouch>, in view: UIView) {
+        for touch in set {
+            let id = ObjectIdentifier(touch)
+            guard touchOrder.count < Self.maxTouches,
+                  let p = skinPoint(at: touch.location(in: view)) else { continue }
+            touches[id] = TouchState(current: p, lastFrame: p, radiusScale: Self.radiusScale(for: touch))
+            touchOrder.append(id)
         }
-        if moving {
-            let gain: Float = settings.tool == .hand ? 0.45 : 0.25
-            if along > 0.2 {
-                purrLevel = min(1, purrLevel + frameDt * gain)
-            } else if along < -0.2 {
-                purrLevel = max(0, purrLevel - frameDt * 0.9)
-            }
-        } else {
-            purrLevel = max(0, purrLevel - frameDt * (active.isEmpty ? 0.12 : 0.04))
+    }
+
+    func touchesMoved(_ set: Set<UITouch>, in view: UIView) {
+        for touch in set {
+            let id = ObjectIdentifier(touch)
+            guard touches[id] != nil, let p = skinPoint(at: touch.location(in: view)) else { continue }
+            touches[id]?.current = p
+            touches[id]?.radiusScale = Self.radiusScale(for: touch)
         }
+    }
 
-        purr.setLevel(settings.purrEnabled ? purrLevel : 0)
-
-        if now - lastPurrPublish > 0.1 {
-            lastPurrPublish = now
-            let shown = Double(purrLevel)
-            if abs(settings.purrLevel - shown) > 0.02 || (shown == 0 && settings.purrLevel != 0) {
-                settings.purrLevel = shown
-            }
+    func touchesEnded(_ set: Set<UITouch>, in view: UIView) {
+        for touch in set {
+            let id = ObjectIdentifier(touch)
+            touches[id] = nil
+            touchOrder.removeAll { $0 == id }
         }
     }
 }

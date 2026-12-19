@@ -1,5 +1,5 @@
 #!/bin/bash
-# Boots an iPhone simulator, installs FurSim and takes screenshots of a few states.
+# Boots an iPhone simulator, installs the app and takes screenshots of the main screens.
 set -uo pipefail
 APP="$1"          # path to FurSim.app
 OUT="$2"          # output folder
@@ -20,12 +20,15 @@ shot() {  # name, seconds to wait, launch args...
 }
 
 # Warm-up launch (first launch compiles shaders and is slow).
-xcrun simctl launch "$UDID" "$BUNDLE"; sleep 15
-shot 01-ginger-rest         8
-shot 02-ginger-hand-stroke  6.5 -demo YES -strength 0.7
-shot 03-silver-comb         6.5 -demo YES -coat 1 -tool 1 -strength 0.8
-shot 04-calico              8   -coat 4
-shot 05-black-hand          6.5 -demo YES -coat 2 -strength 0.5
-shot 06-white               8   -coat 3
+xcrun simctl launch "$UDID" "$BUNDLE" -skipOnboarding YES; sleep 15
 
-xcrun simctl spawn "$UDID" log show --last 3m --predicate 'process == "FurSim"' --style compact > "$OUT/app-log.txt" 2>&1 || true
+shot 01-onboarding        8
+shot 02-petting-hand      6.5 -skipOnboarding YES -demo YES -strength 0.6 -catName Mochi -bondMinutes 9
+shot 03-brush-silver      6.5 -skipOnboarding YES -premium YES -demo YES -tool 1 -coat silver -strength 0.8 -catName Smokey
+shot 04-photo-coat        12  -skipOnboarding YES -demoPhotoCoat YES -catName Luna -bondMinutes 3
+shot 05-add-cat-scan      12  -skipOnboarding YES -sheet newCat -scanDemo YES
+shot 06-paywall           6   -skipOnboarding YES -sheet paywall -demoPrices YES
+shot 07-cats              6   -skipOnboarding YES -sheet cats -premium YES -catName Mochi -bondMinutes 14
+shot 08-settings          6   -skipOnboarding YES -sheet settings
+
+xcrun simctl spawn "$UDID" log show --last 5m --predicate 'process == "FurSim" AND (messageType == error OR messageType == fault)' --style compact > "$OUT/app-errors.txt" 2>&1 || true

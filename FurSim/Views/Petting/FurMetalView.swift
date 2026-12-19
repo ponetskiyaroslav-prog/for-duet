@@ -6,8 +6,15 @@
 import MetalKit
 import SwiftUI
 
-/// MTKView that forwards raw multi-touch to the renderer.
-final class TouchMTKView: MTKView {
+@MainActor
+protocol FurTouchHandler: AnyObject {
+    func touchesBegan(_ touches: Set<UITouch>, in view: UIView)
+    func touchesMoved(_ touches: Set<UITouch>, in view: UIView)
+    func touchesEnded(_ touches: Set<UITouch>, in view: UIView)
+}
+
+/// MTKView that forwards raw multi-touch to the fur engine.
+final class FurMTKView: MTKView {
     weak var touchHandler: FurTouchHandler?
 
     override init(frame frameRect: CGRect, device: MTLDevice?) {
@@ -38,31 +45,13 @@ final class TouchMTKView: MTKView {
 }
 
 struct FurMetalView: UIViewRepresentable {
-    let settings: FurSettings
+    let renderer: FurRenderer
 
-    final class Coordinator {
-        var renderer: FurRenderer?
-    }
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator()
-    }
-
-    func makeUIView(context: Context) -> UIView {
-        let view = TouchMTKView(frame: .zero, device: MTLCreateSystemDefaultDevice())
-        guard let renderer = FurRenderer(view: view, settings: settings) else {
-            let label = UILabel()
-            label.text = "Metal недоступен на этом устройстве"
-            label.textAlignment = .center
-            label.textColor = .white
-            label.backgroundColor = .black
-            return label
-        }
-        view.delegate = renderer
-        view.touchHandler = renderer
-        context.coordinator.renderer = renderer
+    func makeUIView(context: Context) -> FurMTKView {
+        let view = FurMTKView(frame: .zero, device: renderer.device)
+        renderer.attach(to: view)
         return view
     }
 
-    func updateUIView(_ uiView: UIView, context: Context) {}
+    func updateUIView(_ uiView: FurMTKView, context: Context) {}
 }

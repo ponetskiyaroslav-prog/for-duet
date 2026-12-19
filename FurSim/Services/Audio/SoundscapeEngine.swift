@@ -1,27 +1,31 @@
 //
-//  PurrEngine.swift
+//  SoundscapeEngine.swift
 //  FurSim
 //
-//  Procedural purring: a low rumble made of ~25 Hz noise bursts with an
-//  inhale/exhale rhythm (sound), plus a matching haptic pattern.
-//  The sound uses the .ambient session, so it is silent when the ring/silent switch is off;
-//  the haptics still work.
+//  ASMR sound and haptics, all procedural (no audio files):
+//  - purr: ~25 Hz noise bursts with an inhale/exhale rhythm, plus a matching haptic pattern;
+//  - strokes: soft filtered noise that follows finger speed (brighter for the brush).
+//  Uses the .ambient session: it mixes with music and respects the silent switch.
 //
 
 import AVFoundation
 import CoreHaptics
 import QuartzCore
 
-/// Value shared with the audio thread. A torn read of a Float is harmless here.
-private final class PurrTarget {
-    var level: Float = 0
+/// Values shared with the audio thread. A torn read of a Float is harmless here.
+final class SoundscapeTargets {
+    var purr: Float = 0
+    var purrVolume: Float = 0.8
+    var stroke: Float = 0
+    var strokeBrightness: Float = 0.3
 }
 
-final class PurrEngine {
+@MainActor
+final class SoundscapeEngine {
 
     private let audioEngine = AVAudioEngine()
     private var sourceNode: AVAudioSourceNode?
-    private let target = PurrTarget()
+    private let targets = SoundscapeTargets()
     private var audioRunning = false
     private var lastAudible: CFTimeInterval = 0
 
@@ -30,33 +34,48 @@ final class PurrEngine {
     private var hapticPlaying = false
     private var lastSentIntensity: Float = -1
 
-    private static let cycle: Double = 2.4        // one inhale + exhale
-    private static let inhaleShare: Double = 0.45
+    var hapticsEnabled = true
+    var strokeSoundsEnabled = true
+    var purrVolume: Float = 0.8 {
+        didSet { targets.purrVolume = purrVolume }
+    }
+
+    static let cycle: Double = 2.4        // one inhale + exhale
+    static let inhaleShare: Double = 0.45
 
     init() {
         setupAudio()
         setupHaptics()
     }
 
-    /// 0...1. Call every frame from the main thread.
-    func setLevel(_ level: Float) {
-        target.level = level
-        let now = CACurrentMediaTime()
-        if level > 0.01 { lastAudible = now }
+    /// Call every frame. `purr` 0...1, `strokeSpeed` cm/s.
+    func update(purr: Float, strokeSpeed: Float, tool: FurTool) {
+        targets.purr = purr
+        let stroke = strokeSoundsEnabled ? min(strokeSpeed / 40, 1) : 0
+        targets.stroke = stroke
+        targets.strokeBrightness = tool == .brush ? 0.85 : 0.3
 
-        if level > 0.02 && !audioRunning {
+        let audible = purr * purrVolume > 0.01 || stroke > 0.01
+        let now = CACurrentMediaTime()
+        if audible { lastAudible = now }
+
+        if audible && !audioRunning {
             do {
                 try audioEngine.start()
                 audioRunning = true
             } catch {
                 audioRunning = false
             }
-        } else if audioRunning && level <= 0.01 && now - lastAudible > 2.0 {
+        } else if audioRunning && !audible && now - lastAudible > 2.0 {
             audioEngine.pause()
             audioRunning = false
         }
 
-        updateHaptics(level)
+        updateHaptics(hapticsEnabled ? purr : 0)
+    }
+
+    func silence() {
+        update(purr: 0, strokeSpeed: 0, tool: .hand)
     }
 
     // MARK: Audio
@@ -70,18 +89,23 @@ final class PurrEngine {
         if sampleRate <= 0 { sampleRate = 48_000 }
         guard let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 1) else { return }
 
-        let synth = PurrSynth(sampleRate: Float(sampleRate),
-                              target: target,
-                              cycleLength: Float(Self.cycle),
-                              inhaleShare: Float(Self.inhaleShare))
-        let node = AVAudioSourceNode(format: format) { _, _, frameCount, audioBufferList -> OSStatus in
-            synth.render(frameCount: Int(frameCount), into: audioBufferList)
-            return noErr
-        }
+        let synth = SoundscapeSynth(sampleRate: Float(sampleRate),
+                                    targets: targets,
+                                    cycleLength: Float(Self.cycle),
+                                    inhaleShare: Float(Self.inhaleShare))
+        let node = Self.makeSourceNode(format: format, synth: synth)
         audioEngine.attach(node)
         audioEngine.connect(node, to: audioEngine.mainMixerNode, format: format)
         audioEngine.prepare()
         sourceNode = node
+    }
+
+    /// Built outside the main actor so the render block is not main-actor isolated (it runs on the audio thread).
+    nonisolated private static func makeSourceNode(format: AVAudioFormat, synth: SoundscapeSynth) -> AVAudioSourceNode {
+        AVAudioSourceNode(format: format) { _, _, frameCount, audioBufferList -> OSStatus in
+            synth.render(frameCount: Int(frameCount), into: audioBufferList)
+            return noErr
+        }
     }
 
     // MARK: Haptics
@@ -92,10 +116,10 @@ final class PurrEngine {
             let engine = try CHHapticEngine()
             engine.playsHapticsOnly = true
             engine.stoppedHandler = { [weak self] _ in
-                DispatchQueue.main.async { self?.hapticPlaying = false }
+                Task { @MainActor in self?.hapticPlaying = false }
             }
             engine.resetHandler = { [weak self] in
-                DispatchQueue.main.async {
+                Task { @MainActor in
                     guard let self else { return }
                     self.hapticPlaying = false
                     try? self.hapticEngine?.start()
@@ -171,10 +195,10 @@ final class PurrEngine {
     }
 }
 
-/// DSP state for the purr. Lives on the audio render thread.
-private final class PurrSynth {
+/// DSP state. Lives on the audio render thread.
+final class SoundscapeSynth {
     private let sr: Float
-    private let target: PurrTarget
+    private let targets: SoundscapeTargets
     private let cycleLength: Float
     private let inhaleShare: Float
 
@@ -182,47 +206,62 @@ private final class PurrSynth {
     private var cyclePos: Float = 0
     private var lp1: Float = 0
     private var lp2: Float = 0
-    private var level: Float = 0
+    private var purr: Float = 0
     private var seed: UInt32 = 0x1234_5678
 
-    init(sampleRate: Float, target: PurrTarget, cycleLength: Float, inhaleShare: Float) {
+    // Stroke voice: band-limited noise
+    private var stroke: Float = 0
+    private var sLow: Float = 0
+    private var sBand: Float = 0
+    private var brightness: Float = 0.3
+
+    init(sampleRate: Float, targets: SoundscapeTargets, cycleLength: Float, inhaleShare: Float) {
         self.sr = sampleRate
-        self.target = target
+        self.targets = targets
         self.cycleLength = cycleLength
         self.inhaleShare = inhaleShare
     }
 
+    private func noise() -> Float {
+        seed = seed &* 1_664_525 &+ 1_013_904_223
+        return Float(seed >> 8) / Float(1 << 24) * 2 - 1
+    }
+
     func render(frameCount: Int, into audioBufferList: UnsafeMutablePointer<AudioBufferList>) {
         let buffers = UnsafeMutableAudioBufferListPointer(audioBufferList)
-        let goal = target.level
-        for frame in 0..<frameCount {
-            level += (goal - level) * 0.00006
+        let purrGoal = targets.purr * targets.purrVolume
+        let strokeGoal = targets.stroke
+        let brightGoal = targets.strokeBrightness
 
+        for frame in 0..<frameCount {
+            // --- purr ---
+            purr += (purrGoal - purr) * 0.00006
             cyclePos += 1 / (sr * cycleLength)
             if cyclePos >= 1 { cyclePos -= 1 }
             let inhale = cyclePos < inhaleShare
             let rate: Float = inhale ? 23 : 26
             phase += rate / sr
             if phase >= 1 { phase -= 1 }
-
-            // One burst per cycle of the larynx.
             let s = max(0, sinf(2 * .pi * phase))
             let pulse = s * s * s
-
-            seed = seed &* 1_664_525 &+ 1_013_904_223
-            let noise = Float(seed >> 8) / Float(1 << 24) * 2 - 1
-            lp1 += (noise - lp1) * 0.05
+            lp1 += (noise() - lp1) * 0.05
             lp2 += (lp1 - lp2) * 0.08
-
-            let env: Float
-            if inhale {
-                env = 0.55 + 0.45 * sinf(.pi * cyclePos / inhaleShare)
-            } else {
-                env = 0.75 + 0.25 * sinf(.pi * (cyclePos - inhaleShare) / (1 - inhaleShare))
-            }
+            let env: Float = inhale
+                ? 0.55 + 0.45 * sinf(.pi * cyclePos / inhaleShare)
+                : 0.75 + 0.25 * sinf(.pi * (cyclePos - inhaleShare) / (1 - inhaleShare))
             let tone = sinf(2 * .pi * phase * 4) * 0.12
-            let sample = (lp2 * 7 + tone) * pulse * env * level * 0.9
+            let purrSample = (lp2 * 7 + tone) * pulse * env * purr * 0.9
 
+            // --- stroke (soft "shhh" of fur) ---
+            stroke += (strokeGoal - stroke) * 0.0008
+            brightness += (brightGoal - brightness) * 0.0005
+            let cutoff = 0.02 + brightness * 0.12
+            let n = noise()
+            sLow += (n - sLow) * cutoff
+            sBand += (sLow - sBand) * 0.01          // remove rumble: band = low - very low
+            let strokeSample = (sLow - sBand) * stroke * 0.35
+
+            let sample = purrSample + strokeSample
             for buffer in buffers {
                 guard let data = buffer.mData else { continue }
                 data.assumingMemoryBound(to: Float.self)[frame] = sample
