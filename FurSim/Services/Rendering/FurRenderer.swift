@@ -119,6 +119,13 @@ final class FurRenderer: NSObject, MTKViewDelegate {
     /// `-showTouch YES`: draws a fingertip where the demo finger touches (screen recordings show no touches).
     private let showTouch = UserDefaults.standard.bool(forKey: "showTouch")
     private var touchIndicator: CAShapeLayer?
+    /// `-captureVideo YES -captureSeconds 15`: the app records its own frames at a steady 60 fps with a
+    /// fixed 1/60 s step, so videos are smooth even when the simulator's screen recording is not.
+    private let captureMode = UserDefaults.standard.bool(forKey: "captureVideo")
+    private let captureSeconds = UserDefaults.standard.object(forKey: "captureSeconds") == nil
+        ? 15 : max(UserDefaults.standard.double(forKey: "captureSeconds"), 1)
+    private var recorder: FurFrameRecorder?
+    private var captureFrame = 0
     private static let demoToken = NSObject()
     private var demoTime: Float = 0
     private var demoElapsed: Float = 0
@@ -198,6 +205,7 @@ final class FurRenderer: NSObject, MTKViewDelegate {
         view.sampleCount = Self.sampleCount
         view.clearColor = MTLClearColor(red: 0.07, green: 0.065, blue: 0.065, alpha: 1)
         view.preferredFramesPerSecond = 60
+        if captureMode { view.framebufferOnly = false }
         view.delegate = self
         view.touchHandler = self
         if showTouch && touchIndicator == nil {
@@ -408,7 +416,9 @@ final class FurRenderer: NSObject, MTKViewDelegate {
               let skinVertexBuffer, let skinIndexBuffer, strandCount > 0 else { return }
 
         let now = CACurrentMediaTime()
-        let frameDt = Float(min(max(now - (lastTimestamp ?? now - 1.0 / 60.0), 1.0 / 240.0), 1.0 / 20.0))
+        let frameDt: Float = captureMode
+            ? 1.0 / 60.0
+            : Float(min(max(now - (lastTimestamp ?? now - 1.0 / 60.0), 1.0 / 240.0), 1.0 / 20.0))
         lastTimestamp = now
         time += frameDt
 
@@ -507,6 +517,7 @@ final class FurRenderer: NSObject, MTKViewDelegate {
                                    vertexCount: Self.nodes * 2, instanceCount: strandCount)
                 enc.endEncoding()
             }
+            if captureMode { encodeCapture(of: drawable.texture, in: commandBuffer, viewScale: view.contentScaleFactor) }
             commandBuffer.present(drawable)
         }
         commandBuffer.commit()
@@ -536,6 +547,49 @@ final class FurRenderer: NSObject, MTKViewDelegate {
                              strokeSpeed: maxSpeed,
                              alongGrain: movingCount > 0 ? along / movingCount : 0,
                              frameDuration: frameDt)
+    }
+
+    // MARK: Video capture
+
+    private func encodeCapture(of texture: MTLTexture, in commandBuffer: MTLCommandBuffer, viewScale: CGFloat) {
+        if recorder == nil && captureFrame == 0 {
+            recorder = FurFrameRecorder(device: device, width: texture.width, height: texture.height,
+                                        seconds: captureSeconds)
+            if recorder == nil { print("FurSim: video capture could not start") }
+        }
+        guard let recorder, captureFrame < recorder.maxFrames,
+              let blit = commandBuffer.makeBlitCommandEncoder() else { return }
+
+        recorder.slots.wait()
+        let buffer = recorder.buffers[captureFrame % recorder.buffers.count]
+        blit.copy(from: texture, sourceSlice: 0, sourceLevel: 0,
+                  sourceOrigin: MTLOrigin(x: 0, y: 0, z: 0),
+                  sourceSize: MTLSize(width: recorder.width, height: recorder.height, depth: 1),
+                  to: buffer, destinationOffset: 0,
+                  destinationBytesPerRow: recorder.width * 4,
+                  destinationBytesPerImage: recorder.width * 4 * recorder.height)
+        blit.endEncoding()
+
+        var marker: CGPoint?
+        if showTouch, let p = touches[ObjectIdentifier(Self.demoToken)]?.current {
+            let c = viewProj * SIMD4<Float>(p + SIMD3<Float>(0, 0.6, 0), 1)
+            if c.w > 0 {
+                marker = CGPoint(x: CGFloat((c.x / c.w + 1) * 0.5) * CGFloat(recorder.width),
+                                 y: CGFloat((1 - c.y / c.w) * 0.5) * CGFloat(recorder.height))
+            }
+        }
+        Self.addCaptureHandler(to: commandBuffer, recorder: recorder, buffer: buffer,
+                               frameIndex: captureFrame, marker: marker)
+        captureFrame += 1
+        if captureFrame == recorder.maxFrames { recorder.finish() }
+    }
+
+    /// Built outside the main actor: the handler runs on a Metal thread.
+    nonisolated private static func addCaptureHandler(to commandBuffer: MTLCommandBuffer, recorder: FurFrameRecorder,
+                                                      buffer: MTLBuffer, frameIndex: Int, marker: CGPoint?) {
+        commandBuffer.addCompletedHandler { _ in
+            recorder.append(buffer: buffer, frameIndex: frameIndex, marker: marker)
+        }
     }
 
     // MARK: Demo finger

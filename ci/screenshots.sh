@@ -31,4 +31,21 @@ shot 06-paywall           6   -skipOnboarding YES -sheet paywall -demoPrices YES
 shot 07-cats              6   -skipOnboarding YES -sheet cats -premium YES -catName Mochi -bondMinutes 14
 shot 08-settings          6   -skipOnboarding YES -sheet settings
 
+# Same macro "grain" clip twice: the simulator's screen recording (uneven frame times) and the app's
+# own steady 60 fps capture (fixed 1/60 s step). Shows whether jumping comes from the recording.
+DATA=$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)
+CLIP_ARGS=(-skipOnboarding YES -demo YES -showTouch YES -catName Mochi -bondMinutes 9 -hideUI YES
+           -coat ginger -demoPattern grain -demoDelay 1.5 -cameraZoom 1.9 -strength 0.6)
+xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
+rm -f "$DATA/Documents/capture.mp4" "$DATA/Documents/capture.done"
+sleep 1
+xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$OUT/compare-simrecord.mp4" > "$OUT/compare.rec.log" 2>&1 &
+REC=$!
+sleep 1
+xcrun simctl launch "$UDID" "$BUNDLE" "${CLIP_ARGS[@]}" -captureVideo YES -captureSeconds 12
+for _ in $(seq 1 120); do [ -f "$DATA/Documents/capture.done" ] && break; sleep 1; done
+kill -INT "$REC"; wait "$REC"
+cp "$DATA/Documents/capture.mp4" "$OUT/compare-appcapture.mp4" 2>/dev/null || echo "no app capture"
+ls -la "$OUT"/compare-*.mp4 || true
+
 xcrun simctl spawn "$UDID" log show --last 5m --predicate 'process == "FurSim" AND (messageType == error OR messageType == fault)' --style compact > "$OUT/app-errors.txt" 2>&1 || true
