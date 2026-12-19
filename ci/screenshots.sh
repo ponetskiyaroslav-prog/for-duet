@@ -43,8 +43,11 @@ xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$OUT/compare-simrecord
 REC=$!
 sleep 1
 xcrun simctl launch "$UDID" "$BUNDLE" "${CLIP_ARGS[@]}" -captureVideo YES -captureSeconds 12
-for _ in $(seq 1 120); do [ -f "$DATA/Documents/capture.done" ] && break; sleep 1; done
+sleep 20
 kill -INT "$REC"; wait "$REC"
+# The app's capture runs slower than real time in the simulator (it copies every frame), but its
+# timeline is fixed at 60 fps, so the video plays at the right speed.
+for _ in $(seq 1 180); do [ -f "$DATA/Documents/capture.done" ] && break; sleep 1; done
 cp "$DATA/Documents/capture.mp4" "$OUT/compare-appcapture.mp4" 2>/dev/null || echo "no app capture"
 ls -la "$OUT"/compare-*.mp4 || true
 

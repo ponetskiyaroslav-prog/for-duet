@@ -72,6 +72,8 @@ jobs:
         run: |
           mkdir -p screenshots
           cp build.log screenshots/ 2>/dev/null || true
+          # GitHub rejects big pushes: split large videos (join with cat file.part-*).
+          find screenshots -type f -size +45M -exec split -b 45m {} {}.part- \; -exec rm {} \;
           cd screenshots
           git init -q -b ci-screenshots
           git config user.name "github-actions"
