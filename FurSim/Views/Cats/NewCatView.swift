@@ -159,9 +159,9 @@ private struct PhotoCoatCard: View {
                     .foregroundStyle(.orange)
             }
 
+            let pickerTitle = viewModel.scanState == .idle ? "Choose a photo" : "Choose another photo"
             PhotosPicker(selection: $photoItem, matching: .images, photoLibrary: .shared()) {
-                Label(viewModel.scanState == .idle ? "Choose a photo" : "Choose another photo",
-                      systemImage: "photo.on.rectangle")
+                Label(pickerTitle, systemImage: "photo.on.rectangle")
                     .font(.subheadline.weight(.semibold))
                     .frame(maxWidth: .infinity)
                     .frame(height: 44)

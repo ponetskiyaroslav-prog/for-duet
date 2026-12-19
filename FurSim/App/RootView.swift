@@ -7,22 +7,16 @@ import SwiftUI
 
 struct RootView: View {
     let app: AppModel
-    @State private var petting: PettingViewModel
-    @State private var onboarding: OnboardingViewModel?
     @Environment(\.scenePhase) private var scenePhase
 
-    init(app: AppModel) {
-        self.app = app
-        _petting = State(initialValue: app.makePettingViewModel())
-        _onboarding = State(initialValue: app.settings.hasCompletedOnboarding ? nil : app.makeOnboardingViewModel())
-    }
+    private var petting: PettingViewModel { app.petting }
 
     var body: some View {
         @Bindable var router = app.router
         ZStack {
             PettingScreen(viewModel: petting)
 
-            if let onboarding, !app.settings.hasCompletedOnboarding {
+            if let onboarding = app.onboarding, !app.settings.hasCompletedOnboarding {
                 OnboardingView(viewModel: onboarding)
                     .transition(.opacity)
             }

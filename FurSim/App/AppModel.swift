@@ -80,6 +80,9 @@ final class AppModel {
     let router: AppRouter
     let sound: SoundscapeEngine
     let renderer: FurRenderer?
+    /// Created once: it owns the renderer's frame callback, so there must be exactly one.
+    private(set) var petting: PettingViewModel!
+    private(set) var onboarding: OnboardingViewModel?
 
     init() {
         subscriptions = SubscriptionService()
@@ -89,14 +92,14 @@ final class AppModel {
         sound = SoundscapeEngine()
         renderer = FurRenderer()
         library.applyLaunchArguments()
+        petting = PettingViewModel(renderer: renderer, sound: sound, library: library, settings: settings,
+                                   subscriptions: subscriptions, router: router)
+        if !settings.hasCompletedOnboarding {
+            onboarding = OnboardingViewModel(settings: settings, library: library, router: router)
+        }
     }
 
     // View model factories
-
-    func makePettingViewModel() -> PettingViewModel {
-        PettingViewModel(renderer: renderer, sound: sound, library: library, settings: settings,
-                         subscriptions: subscriptions, router: router)
-    }
 
     func makeCatsViewModel() -> CatsViewModel {
         CatsViewModel(library: library, subscriptions: subscriptions, router: router)
@@ -112,9 +115,5 @@ final class AppModel {
 
     func makeSettingsViewModel() -> SettingsViewModel {
         SettingsViewModel(settings: settings, subscriptions: subscriptions, router: router, renderer: renderer)
-    }
-
-    func makeOnboardingViewModel() -> OnboardingViewModel {
-        OnboardingViewModel(settings: settings, library: library, router: router)
     }
 }
