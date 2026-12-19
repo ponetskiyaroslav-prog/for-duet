@@ -1,30 +1,32 @@
-# FurSim — симулятор кошачьей шерсти для iOS
+# Fur & Purr (FurSim)
 
-SwiftUI + Metal. Каждый волосок — цепочка из 8 точек, физика считается на GPU
-(Verlet + нерастяжимость + упругость к «причёске»). Шерсть запоминает, как её погладили.
+ASMR-приложение для iOS: реалистичная шерсть кота на Metal, мурчание, привязанность к коту
+и главная фишка — шерсть своего кота по фото. Подписка Premium через StoreKit 2.
+
+## Архитектура (MVVM)
+```
+FurSim/
+  App/          FurSimApp, RootView, AppModel (сборка зависимостей, роутер шитов, настройки)
+  Models/       FurTool, CoatPreset/CoatSource, CatProfile, CatLibrary, CatMood, AppSettings, FurQuality
+  Services/
+    Rendering/      FurRenderer (Metal, физика шерсти на GPU), FurShaders.metal, ShaderTypes.h
+    Audio/          SoundscapeEngine (процедурное мурчание, звук шерсти, вибрация)
+    Store/          SubscriptionService (StoreKit 2)
+    Persistence/    CatStore, SettingsStore
+    CoatExtraction/ CoatExtractor (Vision: находит кота, вырезает, делает текстуру шерсти)
+  ViewModels/   Petting, Cats, NewCat, Paywall, Settings, Onboarding
+  Views/        Petting, Cats, Paywall, Settings, Onboarding, Components
+  Resources/    Assets, PrivacyInfo.xcprivacy, Products.storekit
+```
+View знает только свою ViewModel. ViewModel работает с моделями и сервисами. Рендерер не знает про UI:
+получает `FurRenderParameters`, отдаёт `FurFrameStats` (касания, скорость, направление по шерсти).
 
 ## Запуск
-1. Открыть `FurSim.xcodeproj` в Xcode 15 или новее.
-2. Target FurSim → Signing & Capabilities → выбрать свою команду (Team).
-   Если bundle id `com.denis.fursim` занят, поменять на свой.
-3. Запускать на реальном iPhone (iOS 16+). В симуляторе Metal работает, но нет вибрации и наклона.
+Открыть `FurSim.xcodeproj` в Xcode 16+, выбрать Team, запустить на iPhone (iOS 17+).
+Покупки локально: Scheme > Run > Options > StoreKit Configuration = Products.storekit.
 
-Запасной вариант, если проект не откроется: `brew install xcodegen && xcodegen generate` в этой папке.
+## CI
+`.github/workflows/screenshots.yml`: сборка для симулятора на macOS-раннере и скриншоты основных экранов.
+Скриншоты и build.log кладутся в ветку `ci-screenshots`.
 
-## Что внутри
-- `FurShaders.metal` — симуляция (`furSimulate`, `furReset`), рендер волосков (Kajiya-Kay) и кожи.
-- `FurRenderer.swift` — Metal, генерация шерсти, камера, касания → инструмент, гравитация из CoreMotion.
-- `PurrEngine.swift` — процедурное мурчание: звук (AVAudioEngine) и вибрация (Core Haptics).
-- `ContentView.swift` — интерфейс: рука/расчёска, сила, окрас, длина, густота, сброс.
-- `ShaderTypes.h` — общие структуры для Swift и Metal.
-
-## Управление
-- Рука: прижимает и тянет шерсть, на большой силе ещё и ерошит.
-- Расчёска: зубья проходят сквозь шерсть, выравнивают её и делят на пряди.
-- Гладить сверху вниз (по шерсти) — кот начинает мурчать, против шерсти — перестаёт.
-- До 4 пальцев одновременно. Наклон телефона — шерсть провисает.
-- ↺ — причесать всё обратно.
-
-## Что подкрутить, если выглядит не так
-Константы в начале `FurRenderer.swift` (длина, толщина, кривизна спины, гравитация),
-жёсткость `mix(0.30, 0.05, t)` и демпфирование `0.93` в `furSimulate`, цвета в `coatColor`.
+Что сделать в App Store Connect — в `APP_STORE.md`.
