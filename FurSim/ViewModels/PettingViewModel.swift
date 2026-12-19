@@ -47,6 +47,8 @@ final class PettingViewModel {
     @ObservationIgnored private var lastBondLevel = 0
     /// `-keepControls YES` launch argument keeps the controls visible while petting (CI screenshots).
     @ObservationIgnored private let keepControls = UserDefaults.standard.bool(forKey: "keepControls")
+    /// `-noBreathing YES` launch argument (CI motion checks).
+    @ObservationIgnored private let noBreathing = UserDefaults.standard.bool(forKey: "noBreathing")
 
     init(renderer: FurRenderer?, sound: SoundscapeEngine, library: CatLibrary, settings: SettingsModel,
          subscriptions: SubscriptionService, router: AppRouter) {
@@ -111,7 +113,7 @@ final class PettingViewModel {
             coatIndex: (library.previewCoat?.source ?? library.selected.coat).shaderIndex,
             quality: s.quality == .dense && !subscriptions.isPremium ? .balanced : s.quality,
             tiltGravity: s.tiltGravity,
-            breathing: s.breathing,
+            breathing: s.breathing && !noBreathing,
             purr: mood.purr)
 
         sound.hapticsEnabled = s.haptics
