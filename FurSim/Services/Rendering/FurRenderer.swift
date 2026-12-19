@@ -126,6 +126,8 @@ final class FurRenderer: NSObject, MTKViewDelegate {
         ? 15 : max(UserDefaults.standard.double(forKey: "captureSeconds"), 1)
     private var recorder: FurFrameRecorder?
     private var captureFrame = 0
+    /// Video time (s) of the frame just drawn, while capturing.
+    var captureTime: Double? { captureMode && captureFrame > 0 ? Double(captureFrame - 1) / 60 : nil }
     private static let demoToken = NSObject()
     private var demoTime: Float = 0
     private var demoElapsed: Float = 0

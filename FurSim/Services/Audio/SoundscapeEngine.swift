@@ -47,6 +47,9 @@ final class SoundscapeEngine {
         : nil
     private var audioLog = "time,purr,purrVolume,stroke,brightness\n"
     private var audioLogFlushed: CFTimeInterval = 0
+    /// With `-captureVideo YES` the view model sets this to the video time of the current frame,
+    /// so the audio log lines up with Documents/capture.mp4 (time 0 = first video frame).
+    var audioLogTime: Double?
 
     static let cycle: Double = 2.4        // one inhale + exhale
     static let inhaleShare: Double = 0.45
@@ -82,7 +85,7 @@ final class SoundscapeEngine {
         updateHaptics(hapticsEnabled ? purr : 0)
 
         if let url = audioLogURL {
-            audioLog += String(format: "%.4f,%.4f,%.3f,%.4f,%.3f\n", Date().timeIntervalSince1970,
+            audioLog += String(format: "%.4f,%.4f,%.3f,%.4f,%.3f\n", audioLogTime ?? Date().timeIntervalSince1970,
                                purr, purrVolume, stroke, targets.strokeBrightness)
             if now - audioLogFlushed > 0.5 {
                 audioLogFlushed = now

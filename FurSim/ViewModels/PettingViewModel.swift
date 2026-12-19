@@ -119,6 +119,7 @@ final class PettingViewModel {
         sound.hapticsEnabled = s.haptics
         sound.strokeSoundsEnabled = s.strokeSounds
         sound.purrVolume = Float(s.purrVolume)
+        sound.audioLogTime = renderer?.captureTime
         sound.update(purr: mood.purr, strokeSpeed: stats.isTouching ? stats.strokeSpeed : 0, tool: tool)
 
         if stats.isTouching {
