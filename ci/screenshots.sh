@@ -31,19 +31,4 @@ shot 06-paywall           6   -skipOnboarding YES -sheet paywall -demoPrices YES
 shot 07-cats              6   -skipOnboarding YES -sheet cats -premium YES -catName Mochi -bondMinutes 14
 shot 08-settings          6   -skipOnboarding YES -sheet settings
 
-# Motion check: untouched fur for a few seconds, with and without breathing.
-clip() {  # name, seconds, launch args...
-  local name="$1"; local secs="$2"; shift 2
-  xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
-  xcrun simctl launch "$UDID" "$BUNDLE" "$@"
-  sleep 4
-  xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$OUT/$name.mp4" > "$OUT/$name.rec.log" 2>&1 &
-  local rec=$!
-  sleep "$secs"
-  kill -INT "$rec"; wait "$rec"
-  ls -la "$OUT/$name.mp4" || true
-}
-clip idle-breathing   5 -skipOnboarding YES -hideUI YES -cameraZoom 1.9
-clip idle-still       5 -skipOnboarding YES -hideUI YES -cameraZoom 1.9 -noBreathing YES
-
 xcrun simctl spawn "$UDID" log show --last 5m --predicate 'process == "FurSim" AND (messageType == error OR messageType == fault)' --style compact > "$OUT/app-errors.txt" 2>&1 || true

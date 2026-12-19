@@ -165,12 +165,6 @@ kernel void furSimulate(device FurStrand*       strands [[buffer(0)]],
     float3 prevNode = root;
     float touched = 0.0;
 
-    // Kept per node so velocities can be corrected after the whole strand is solved.
-    float3 oldPos[FUR_NODES];
-    float3 newPos[FUR_NODES];
-    float3 correction[FUR_NODES];
-    bool hitSkin[FUR_NODES];
-
     for (uint i = 1; i < FUR_NODES; ++i) {
         float t = float(i) / float(FUR_NODES - 1);
         float3 p  = pos[base + i].xyz;
@@ -243,33 +237,16 @@ kernel void furSimulate(device FurStrand*       strands [[buffer(0)]],
 
         // Skin collision
         float minH = surfaceHeight(np, u) + 0.02;
-        hitSkin[i] = np.y < minH;
-        if (hitSkin[i]) { np.y = minH; }
+        if (np.y < minH) { np.y = minH; }
 
         // Inextensible hair (follow the leader)
-        float3 unconstrained = np;
         float3 d = np - prevNode;
         float dl = length(d);
         np = prevNode + (dl > 1e-5 ? d / dl : restDir) * segLen;
 
-        oldPos[i] = p;
-        newPos[i] = np;
-        correction[i] = np - unconstrained;
+        prev[base + i] = float4(p, 1.0);
+        pos[base + i] = float4(np, 1.0);
         prevNode = np;
-    }
-
-    // Velocity correction for follow-the-leader (Mueller et al. 2012): the length constraint
-    // moves each node, and without this the moves turn into velocity and hairs keep twitching
-    // after the finger lifts. Hairs resting on the skin lose their vertical speed and some slide.
-    for (uint i = 1; i < FUR_NODES; ++i) {
-        float3 nextCorrection = (i + 1 < FUR_NODES) ? correction[i + 1] : float3(0.0);
-        float3 old = oldPos[i] + 0.9 * nextCorrection;
-        if (hitSkin[i]) {
-            old.y = newPos[i].y;
-            old.xz = mix(old.xz, newPos[i].xz, 0.3);
-        }
-        prev[base + i] = float4(old, 1.0);
-        pos[base + i] = float4(newPos[i], 1.0);
     }
 
     // Groom memory: touched hairs adopt their current direction, the rest slowly relax.
