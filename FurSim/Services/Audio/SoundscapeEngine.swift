@@ -40,6 +40,14 @@ final class SoundscapeEngine {
         didSet { targets.purrVolume = purrVolume }
     }
 
+    /// `-audioLog YES` launch argument: writes what the synth is asked to play, frame by frame, to
+    /// Documents/audio-log.csv. Simulator screen recordings have no sound, so CI re-renders it from this log.
+    private let audioLogURL: URL? = UserDefaults.standard.bool(forKey: "audioLog")
+        ? FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?.appendingPathComponent("audio-log.csv")
+        : nil
+    private var audioLog = "time,purr,purrVolume,stroke,brightness\n"
+    private var audioLogFlushed: CFTimeInterval = 0
+
     static let cycle: Double = 2.4        // one inhale + exhale
     static let inhaleShare: Double = 0.45
 
@@ -72,6 +80,15 @@ final class SoundscapeEngine {
         }
 
         updateHaptics(hapticsEnabled ? purr : 0)
+
+        if let url = audioLogURL {
+            audioLog += String(format: "%.4f,%.4f,%.3f,%.4f,%.3f\n", Date().timeIntervalSince1970,
+                               purr, purrVolume, stroke, targets.strokeBrightness)
+            if now - audioLogFlushed > 0.5 {
+                audioLogFlushed = now
+                try? audioLog.write(to: url, atomically: true, encoding: .utf8)
+            }
+        }
     }
 
     func silence() {

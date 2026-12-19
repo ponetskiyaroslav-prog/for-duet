@@ -110,8 +110,19 @@ final class FurRenderer: NSObject, MTKViewDelegate {
 
     /// `-demo YES` launch argument: a virtual finger strokes the fur (CI screenshots, App Store previews).
     private let demoMode = UserDefaults.standard.bool(forKey: "demo")
+    /// `-demoPattern stroke|grain|play|brush`: which path the virtual finger follows.
+    private let demoPattern = DemoPattern.named(UserDefaults.standard.string(forKey: "demoPattern"))
+    /// `-demoDelay 1.5`: seconds of still fur before the first demo stroke.
+    private let demoDelay = max(UserDefaults.standard.float(forKey: "demoDelay"), 0)
+    /// `-cameraZoom 1.8`: moves the camera closer (macro shots for videos).
+    private let cameraZoom = max(UserDefaults.standard.float(forKey: "cameraZoom"), 1)
+    /// `-showTouch YES`: draws a fingertip where the demo finger touches (screen recordings show no touches).
+    private let showTouch = UserDefaults.standard.bool(forKey: "showTouch")
+    private var touchIndicator: CAShapeLayer?
     private static let demoToken = NSObject()
     private var demoTime: Float = 0
+    private var demoElapsed: Float = 0
+    private var demoSegment = -1
 
     // MARK: Init
 
@@ -189,6 +200,22 @@ final class FurRenderer: NSObject, MTKViewDelegate {
         view.preferredFramesPerSecond = 60
         view.delegate = self
         view.touchHandler = self
+        if showTouch && touchIndicator == nil {
+            let size: CGFloat = 58
+            let layer = CAShapeLayer()
+            layer.bounds = CGRect(x: 0, y: 0, width: size, height: size)
+            layer.path = UIBezierPath(ovalIn: layer.bounds.insetBy(dx: 2, dy: 2)).cgPath
+            layer.fillColor = UIColor(white: 1, alpha: 0.22).cgColor
+            layer.strokeColor = UIColor(white: 1, alpha: 0.75).cgColor
+            layer.lineWidth = 2.5
+            layer.shadowColor = UIColor.black.cgColor
+            layer.shadowOpacity = 0.35
+            layer.shadowRadius = 6
+            layer.shadowOffset = .zero
+            layer.isHidden = true
+            view.layer.addSublayer(layer)
+            touchIndicator = layer
+        }
     }
 
     // MARK: Commands from the view model
@@ -330,7 +357,7 @@ final class FurRenderer: NSObject, MTKViewDelegate {
         let fovy: Float = 40 * .pi / 180
         let tilt: Float = 0.42
         let target = SIMD3<Float>(0, 0, 0)
-        let dist = max(4.8 / (tanf(fovy * 0.5) * aspect), 14)
+        let dist = max(4.8 / (tanf(fovy * 0.5) * aspect), 14) / cameraZoom
         cameraPos = target + SIMD3<Float>(0, cosf(tilt), sinf(tilt)) * dist
 
         let view = float4x4.lookAt(eye: cameraPos, target: target, up: SIMD3<Float>(0, 1, 0))
@@ -409,6 +436,7 @@ final class FurRenderer: NSObject, MTKViewDelegate {
         u.patch = SIMD4<Float>(Self.halfWidth, Self.zMin, Self.zMax, photoBrightness)
 
         if demoMode { updateDemoTouch(frameDt: frameDt) }
+        if showTouch { updateTouchIndicator() }
 
         let active: [TouchState] = touchOrder.prefix(Self.maxTouches).compactMap { touches[$0] }
         var count32 = UInt32(strandCount)
@@ -512,28 +540,132 @@ final class FurRenderer: NSObject, MTKViewDelegate {
 
     // MARK: Demo finger
 
-    /// A 3 s stroke down the back along a gentle S-curve, then a 1 s pause.
     private func updateDemoTouch(frameDt: Float) {
         let id = ObjectIdentifier(Self.demoToken)
-        let period: Float = 4
-        let strokeTime: Float = 3
-        let previous = demoTime
-        demoTime = (demoTime + frameDt).truncatingRemainder(dividingBy: period)
-        let restarted = demoTime < previous
+        demoElapsed += frameDt
+        guard demoElapsed >= demoDelay else { return }
+        demoTime = (demoTime + frameDt).truncatingRemainder(dividingBy: demoPattern.period)
 
-        if demoTime < strokeTime {
-            let f = demoTime / strokeTime
-            let x = 1.8 * sinf(f * 4.0)
-            let point = SIMD3<Float>(x, Self.surfaceHeight(x: x), -9 + 15 * f)
-            if touches[id] == nil || restarted {
-                touches[id] = TouchState(current: point, lastFrame: point, radiusScale: 1)
-                if !touchOrder.contains(id) { touchOrder.append(id) }
-            } else {
-                touches[id]?.current = point
+        let (segment, xz) = demoPattern.sample(at: demoTime)
+        guard let xz else {
+            if touches[id] != nil {
+                touches[id] = nil
+                touchOrder.removeAll { $0 == id }
             }
-        } else if touches[id] != nil {
-            touches[id] = nil
-            touchOrder.removeAll { $0 == id }
+            demoSegment = segment
+            return
+        }
+        let point = SIMD3<Float>(xz.x, Self.surfaceHeight(x: xz.x), xz.y)
+        if touches[id] == nil || segment != demoSegment {
+            touches[id] = TouchState(current: point, lastFrame: point, radiusScale: 1)
+            if !touchOrder.contains(id) { touchOrder.append(id) }
+        } else {
+            touches[id]?.current = point
+        }
+        demoSegment = segment
+    }
+
+    /// Places the fingertip layer over the demo touch, projected to view coordinates.
+    private func updateTouchIndicator() {
+        guard let layer = touchIndicator else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if let p = touches[ObjectIdentifier(Self.demoToken)]?.current {
+            let lifted = p + SIMD3<Float>(0, 0.6, 0)   // roughly the top of the fur
+            let c = viewProj * SIMD4<Float>(lifted, 1)
+            if c.w > 0 {
+                let x = (c.x / c.w + 1) * 0.5 * Float(viewSize.width)
+                let y = (1 - c.y / c.w) * 0.5 * Float(viewSize.height)
+                layer.position = CGPoint(x: CGFloat(x), y: CGFloat(y))
+                layer.isHidden = false
+            }
+        } else {
+            layer.isHidden = true
+        }
+        CATransaction.commit()
+    }
+}
+
+/// Paths for the virtual demo finger, in surface coordinates: x across the back,
+/// z from the head (top of the screen, negative) to the tail (bottom, positive). Along the fur = z grows.
+struct DemoPattern {
+    struct Segment {
+        let duration: Float
+        /// nil = finger lifted. `u` runs 0...1 over the segment.
+        let path: ((Float) -> SIMD2<Float>)?
+    }
+
+    let segments: [Segment]
+    var period: Float { segments.reduce(0) { $0 + $1.duration } }
+
+    func sample(at time: Float) -> (Int, SIMD2<Float>?) {
+        var t = time
+        for (i, seg) in segments.enumerated() {
+            if t < seg.duration || i == segments.count - 1 {
+                return (i, seg.path.map { $0(min(max(t / seg.duration, 0), 1)) })
+            }
+            t -= seg.duration
+        }
+        return (0, nil)
+    }
+
+    private static func smooth(_ u: Float) -> Float { u * u * (3 - 2 * u) }
+    private static func line(_ a: SIMD2<Float>, _ b: SIMD2<Float>, wobble: Float = 0) -> (Float) -> SIMD2<Float> {
+        { u in
+            let e = smooth(u)
+            var p = a + (b - a) * e
+            p.x += wobble * sinf(e * .pi * 2)
+            return p
+        }
+    }
+    private static func lift(_ d: Float) -> Segment { Segment(duration: d, path: nil) }
+
+    static func named(_ name: String?) -> DemoPattern {
+        switch name {
+        case "grain":
+            // Along the fur, against it (the hair stands up), then smooth it back down slowly.
+            return DemoPattern(segments: [
+                Segment(duration: 2.6, path: line([0.3, -5], [0.3, 4], wobble: 0.5)),
+                lift(0.6),
+                Segment(duration: 2.4, path: line([-0.3, 4], [-0.3, -5])),
+                lift(0.9),
+                Segment(duration: 3.4, path: line([0, -5.5], [0, 4.5], wobble: 0.4)),
+                lift(1.2)
+            ])
+        case "play":
+            // Fast, slow, circles, zigzag: shows that every hair follows the finger.
+            return DemoPattern(segments: [
+                Segment(duration: 0.8, path: line([-2, -8], [-2, 6])),
+                lift(0.35),
+                Segment(duration: 3.0, path: line([1.6, -8], [1.6, 6])),
+                lift(0.4),
+                Segment(duration: 3.2, path: { u in
+                    let a = u * .pi * 2 * 1.5
+                    return SIMD2<Float>(2.6 * sinf(a), -1 - 2.6 * cosf(a))
+                }),
+                lift(0.35),
+                Segment(duration: 2.6, path: { u in
+                    let tri = 2 * abs(2 * (u * 3 - floorf(u * 3 + 0.5)))  // 0...2 triangle wave
+                    return SIMD2<Float>(2.6 * (tri - 1), -8 + 14 * u)
+                }),
+                lift(1.2)
+            ])
+        case "brush":
+            // Three long passes side by side: the brush leaves stripes.
+            return DemoPattern(segments: [
+                Segment(duration: 2.0, path: line([-2.4, -9], [-2.4, 7])),
+                lift(0.35),
+                Segment(duration: 2.0, path: line([0, -9], [0, 7])),
+                lift(0.35),
+                Segment(duration: 2.0, path: line([2.4, -9], [2.4, 7])),
+                lift(1.3)
+            ])
+        default:
+            // A 3 s stroke down the back along a gentle S-curve, then a 1 s pause.
+            return DemoPattern(segments: [
+                Segment(duration: 3, path: { f in SIMD2<Float>(1.8 * sinf(f * 4.0), -9 + 15 * f) }),
+                lift(1)
+            ])
         }
     }
 }

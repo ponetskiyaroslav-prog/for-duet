@@ -7,6 +7,8 @@ import SwiftUI
 
 struct PettingScreen: View {
     @Bindable var viewModel: PettingViewModel
+    /// `-hideUI YES` launch argument: fur only, for screen recordings.
+    private let hideUI = UserDefaults.standard.bool(forKey: "hideUI")
 
     var body: some View {
         ZStack {
@@ -27,10 +29,10 @@ struct PettingScreen: View {
                     .padding(.horizontal, 16)
                     .padding(.bottom, 10)
             }
-            .opacity(viewModel.controlsDimmed ? 0.12 : 1)
+            .opacity(hideUI ? 0 : (viewModel.controlsDimmed ? 0.12 : 1))
             .animation(.easeInOut(duration: 0.5), value: viewModel.controlsDimmed)
 
-            if let level = viewModel.bondLevelUp {
+            if !hideUI, let level = viewModel.bondLevelUp {
                 BondToast(name: viewModel.cat.name, level: level) {
                     viewModel.dismissBondLevelUp()
                 }
