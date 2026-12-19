@@ -19,35 +19,27 @@ xcrun simctl install "$UDID" "$APP"
 xcrun simctl launch "$UDID" "$BUNDLE" -skipOnboarding YES; sleep 15
 DATA=$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)
 
-clip() {  # name, seconds, launch args...
+# The app records its own frames at a steady 60 fps (-captureVideo): the simulator's screen recording
+# drops frames in bursts and makes the fur look jumpy. The audio log is in video time (0 = first frame).
+capture() {  # name, seconds, launch args...
   local name="$1"; local secs="$2"; shift 2
   xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
-  rm -f "$DATA/Documents/audio-log.csv"
+  rm -f "$DATA/Documents/audio-log.csv" "$DATA/Documents/capture.mp4" "$DATA/Documents/capture.done"
   sleep 1
-  xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$OUT/$name.mp4" > "$OUT/$name.rec.log" 2>&1 &
-  local rec=$!
-  for _ in $(seq 1 200); do
-    grep -q "Recording started" "$OUT/$name.rec.log" 2>/dev/null && break
-    sleep 0.05
-  done
-  echo "record_start=$(now)" > "$OUT/$name.sync"
-  xcrun simctl launch "$UDID" "$BUNDLE" -audioLog YES "$@"
-  echo "launch=$(now)" >> "$OUT/$name.sync"
-  sleep "$secs"
-  kill -INT "$rec"; wait "$rec"
-  echo "record_stop=$(now)" >> "$OUT/$name.sync"
+  xcrun simctl launch "$UDID" "$BUNDLE" -audioLog YES -captureVideo YES -captureSeconds "$secs" "$@"
+  for _ in $(seq 1 300); do [ -f "$DATA/Documents/capture.done" ] && break; sleep 1; done
+  sleep 1
+  cp "$DATA/Documents/capture.mp4" "$OUT/$name.mp4" 2>/dev/null || echo "no capture for $name"
   cp "$DATA/Documents/audio-log.csv" "$OUT/$name.audio.csv" 2>/dev/null || echo "no audio log for $name"
-  echo "recorded $name ($(du -h "$OUT/$name.mp4" | cut -f1))"
+  echo "record_start=0" > "$OUT/$name.sync"
+  echo "captured $name ($(du -h "$OUT/$name.mp4" 2>/dev/null | cut -f1))"
 }
 
-COMMON=(-skipOnboarding YES -demo YES -showTouch YES -catName Mochi -bondMinutes 9)
+COMMON=(-skipOnboarding YES -demo YES -showTouch YES -catName Mochi -bondMinutes 9 -hideUI YES -demoDelay 1.5)
 
-clip grain-ginger 18 "${COMMON[@]}" -hideUI YES -coat ginger -demoPattern grain -demoDelay 1.5 -cameraZoom 1.9 -strength 0.6
-clip play-calico  17 "${COMMON[@]}" -hideUI YES -premium YES -coat calico -demoPattern play -demoDelay 1.5 -cameraZoom 1.3 -strength 0.7
-clip brush-silver 14 "${COMMON[@]}" -hideUI YES -premium YES -tool 1 -coat silver -demoPattern brush -demoDelay 1.5 -cameraZoom 1.15 -strength 0.8
-clip scan         11 -skipOnboarding YES -sheet newCat -scanDemo YES
-clip photo-coat   18 -skipOnboarding YES -demo YES -showTouch YES -premium YES -demoPhotoCoat YES -catName Luna -bondMinutes 3 -demoPattern grain -demoDelay 3 -cameraZoom 1.5 -strength 0.6
-clip hand-ui      14 "${COMMON[@]}" -keepControls YES -coat ginger -demoDelay 1.5 -strength 0.6
+capture grain-ginger 17 "${COMMON[@]}" -coat ginger -demoPattern grain -cameraZoom 1.9 -strength 0.6
+capture play-calico  15 "${COMMON[@]}" -premium YES -coat calico -demoPattern play -cameraZoom 1.3 -strength 0.7
+capture brush-silver 13 "${COMMON[@]}" -premium YES -tool 1 -coat silver -demoPattern brush -cameraZoom 1.15 -strength 0.8
 
 xcrun simctl spawn "$UDID" log show --last 10m --predicate 'process == "FurSim" AND (messageType == error OR messageType == fault)' --style compact > "$OUT/app-errors.txt" 2>&1 || true
 ls -la "$OUT"
