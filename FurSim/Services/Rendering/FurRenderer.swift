@@ -431,7 +431,7 @@ final class FurRenderer: NSObject, MTKViewDelegate {
         u.lightDir = SIMD4<Float>(simd_normalize(SIMD3<Float>(-0.45, 1.0, 0.25)), 0)
         u.gravity = SIMD4<Float>(gravity, Self.subStepDt)
         u.params0 = SIMD4<Float>(params.lengthScale, params.strength, Float(params.tool.rawValue), time)
-        u.params1 = SIMD4<Float>(0, Float(params.coatIndex), 0.035, 0.0004)
+        u.params1 = SIMD4<Float>(0, Float(params.coatIndex), 0.06, 0.0004)
         u.surface = SIMD4<Float>(Self.curvature, breath, 1.0, Self.hairWidth)
         u.patch = SIMD4<Float>(Self.halfWidth, Self.zMin, Self.zMax, photoBrightness)
 
@@ -674,12 +674,9 @@ struct DemoPattern {
 
 extension FurRenderer: FurTouchHandler {
 
-    /// Bigger contact area (a flat finger) means a bigger palm or brush.
-    private static func radiusScale(for touch: UITouch) -> Float {
-        let r = Float(touch.majorRadius)
-        guard r > 0 else { return 1 }
-        return min(max(r / 22, 0.75), 1.5)
-    }
+    /// Fixed tool size, as in the original mechanics. (Scaling by the finger's contact area made the
+    /// tool radius change every frame on a real device and the hairs jump.)
+    private static func radiusScale(for touch: UITouch) -> Float { 1 }
 
     func touchesBegan(_ set: Set<UITouch>, in view: UIView) {
         for touch in set {

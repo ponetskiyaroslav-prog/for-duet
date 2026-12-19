@@ -89,7 +89,7 @@ static inline float3 coatColor(float3 root, float seed, int coat, float t) {
         c = mix(c, min(c * 1.25 + 0.05, float3(1.0)), smoothstep(0.65, 1.0, t) * (1.0 - s) * 0.6);
     } else if (coat == 2) {
         // Black
-        c = float3(0.095, 0.085, 0.09);
+        c = float3(0.045, 0.040, 0.045);
     } else if (coat == 3) {
         // White, slightly creamy at the root
         c = mix(float3(0.88, 0.82, 0.74), float3(0.96, 0.94, 0.91), smoothstep(0.0, 0.5, t));
@@ -165,6 +165,12 @@ kernel void furSimulate(device FurStrand*       strands [[buffer(0)]],
     float3 prevNode = root;
     float touched = 0.0;
 
+    // Kept per node so velocities can be corrected after the whole strand is solved.
+    float3 oldPos[FUR_NODES];
+    float3 newPos[FUR_NODES];
+    float3 correction[FUR_NODES];
+    bool hitSkin[FUR_NODES];
+
     for (uint i = 1; i < FUR_NODES; ++i) {
         float t = float(i) / float(FUR_NODES - 1);
         float3 p  = pos[base + i].xyz;
@@ -206,7 +212,7 @@ kernel void furSimulate(device FurStrand*       strands [[buffer(0)]],
                         float speed = length(tv.xz);
                         float2 jitter = float2(hash21(float2(float(gid), float(i) + time * 7.0)),
                                                hash21(float2(float(i) * 3.7 + time * 5.0, float(gid) * 0.37))) - 0.5;
-                        np.xz += jitter * min(speed, segLen) * smoothstep(0.55, 1.0, strength) * 0.35 * w;
+                        np.xz += jitter * min(speed, segLen) * strength * 0.6 * w;
                         touched = max(touched, w);
                     }
                 }
@@ -228,7 +234,7 @@ kernel void furSimulate(device FurStrand*       strands [[buffer(0)]],
                         // Teeth gaps: pull hairs towards the nearest gap -> clumps and partings.
                         float spacing = 0.18;
                         float gapCenter = (floor(b / spacing) + 0.5) * spacing;
-                        np.xz += lat * (gapCenter - b) * 0.1 * edge;
+                        np.xz += lat * (gapCenter - b) * 0.25 * edge;
                         touched = max(touched, edge);
                     }
                 }
@@ -237,16 +243,33 @@ kernel void furSimulate(device FurStrand*       strands [[buffer(0)]],
 
         // Skin collision
         float minH = surfaceHeight(np, u) + 0.02;
-        if (np.y < minH) { np.y = minH; }
+        hitSkin[i] = np.y < minH;
+        if (hitSkin[i]) { np.y = minH; }
 
         // Inextensible hair (follow the leader)
+        float3 unconstrained = np;
         float3 d = np - prevNode;
         float dl = length(d);
         np = prevNode + (dl > 1e-5 ? d / dl : restDir) * segLen;
 
-        prev[base + i] = float4(p, 1.0);
-        pos[base + i] = float4(np, 1.0);
+        oldPos[i] = p;
+        newPos[i] = np;
+        correction[i] = np - unconstrained;
         prevNode = np;
+    }
+
+    // Velocity correction for follow-the-leader (Mueller et al. 2012): the length constraint
+    // moves each node, and without this the moves turn into velocity and hairs keep twitching
+    // after the finger lifts. Hairs resting on the skin lose their vertical speed and some slide.
+    for (uint i = 1; i < FUR_NODES; ++i) {
+        float3 nextCorrection = (i + 1 < FUR_NODES) ? correction[i + 1] : float3(0.0);
+        float3 old = oldPos[i] + 0.9 * nextCorrection;
+        if (hitSkin[i]) {
+            old.y = newPos[i].y;
+            old.xz = mix(old.xz, newPos[i].xz, 0.3);
+        }
+        prev[base + i] = float4(old, 1.0);
+        pos[base + i] = float4(newPos[i], 1.0);
     }
 
     // Groom memory: touched hairs adopt their current direction, the rest slowly relax.

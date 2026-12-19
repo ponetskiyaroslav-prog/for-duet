@@ -31,4 +31,16 @@ shot 06-paywall           6   -skipOnboarding YES -sheet paywall -demoPrices YES
 shot 07-cats              6   -skipOnboarding YES -sheet cats -premium YES -catName Mochi -bondMinutes 14
 shot 08-settings          6   -skipOnboarding YES -sheet settings
 
+# Jitter check: the same macro "grain" clip as ci/record.sh, to compare hair motion between builds.
+xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
+sleep 1
+xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$OUT/jitter-grain.mp4" > "$OUT/jitter.rec.log" 2>&1 &
+REC=$!
+sleep 2
+xcrun simctl launch "$UDID" "$BUNDLE" -skipOnboarding YES -demo YES -showTouch YES -catName Mochi -bondMinutes 9 \
+  -hideUI YES -coat ginger -demoPattern grain -demoDelay 1.5 -cameraZoom 1.9 -strength 0.6
+sleep 18
+kill -INT "$REC"; wait "$REC"
+ls -la "$OUT/jitter-grain.mp4" || true
+
 xcrun simctl spawn "$UDID" log show --last 5m --predicate 'process == "FurSim" AND (messageType == error OR messageType == fault)' --style compact > "$OUT/app-errors.txt" 2>&1 || true
