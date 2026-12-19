@@ -57,6 +57,11 @@ jobs:
           mkdir -p videos
           cp build.log videos/ 2>/dev/null || true
           cd videos
+          # GitHub refuses files over 100 MB: split big videos into 45 MB parts (cat them back together).
+          for f in *.mp4; do
+            [ -f "$f" ] || continue
+            if [ "$(stat -f%z "$f")" -gt 47000000 ]; then split -b 45m "$f" "$f.part-" && rm "$f"; fi
+          done
           git init -q -b ci-videos
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
