@@ -2,7 +2,7 @@ name: Build and test
 
 on:
   push:
-    branches: [main, rebuild]
+    branches: [rebuild-check]
   workflow_dispatch:
 
 permissions:
@@ -14,7 +14,11 @@ concurrency:
 
 jobs:
   test:
-    runs-on: macos-26
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-14, macos-15-intel, macos-latest]
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -36,8 +40,8 @@ jobs:
           grep -E "error:|warning: |\*\* " out/release.log | sort -u > out/release-summary.txt || true
           cat out/release-summary.txt
           exit ${FAILED:-0}
-      - name: Publish the logs to the ci-tests branch
+      - name: Publish the logs
         if: always()
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gzip -f out/*.log; bash ci/publish.sh out ci-tests
+        run: gzip -f out/*.log; bash ci/publish.sh out ci-tests-${{ matrix.runner }}
