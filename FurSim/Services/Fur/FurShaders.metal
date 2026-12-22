@@ -240,7 +240,11 @@ vertex HairOut hairVertex(uint vid [[vertex_id]],
     color *= mix(0.86, 1.12, seed);
     color *= float3(1.0, 1.0 + 0.05 * (fract(seed * 7.31) - 0.5), 1.0 + 0.12 * (fract(seed * 13.7) - 0.5));
 
-    float depth = saturate((p.y - surfaceHeight(p.x, u)) / max(s.rootPos.w * u.lengthScale, 1e-3) * 1.4);
+    // Deep in the coat it is dark. A hair pressed flat isn't deep, though: its neighbours are flat too.
+    float len = max(s.rootPos.w * u.lengthScale, 1e-3);
+    float3 tip = pos[base + FUR_NODES - 1].xyz;
+    float pressed = clamp(0.4 * len / max(tip.y - surfaceHeight(tip.x, u), 1e-3), 1.0, 1.7);
+    float depth = saturate((p.y - surfaceHeight(p.x, u)) / len * 1.4 * pressed);
 
     HairOut out;
     out.position = u.viewProj * float4(wp, 1.0);
