@@ -1,8 +1,3 @@
-//
-//  PaywallViewModel.swift
-//  FurSim
-//
-
 import Foundation
 import Observation
 import StoreKit
@@ -13,16 +8,25 @@ final class PaywallViewModel {
     struct Plan: Identifiable, Equatable {
         let id: String
         let title: String
+        /// "$29.99 per year"
         let price: String
-        let detail: String
+        /// "$2.50 a month"
+        let detail: String?
         let badge: String?
-        let hasTrial: Bool
+        /// "7 days", when a free trial is available.
+        let trial: String?
+    }
+
+    struct Benefit: Identifiable {
+        let symbol: String
+        let text: String
+        var id: String { text }
     }
 
     let reason: PaywallReason
-    var selectedPlanID: String = PremiumProduct.yearly
-    private(set) var isPurchasing = false
-    var errorMessage: String?
+    var selectedID = PremiumProduct.yearly
+    var message: String?
+    private(set) var isWorking = false
 
     @ObservationIgnored private let subscriptions: SubscriptionService
     @ObservationIgnored private let router: AppRouter
@@ -33,137 +37,111 @@ final class PaywallViewModel {
         self.router = router
     }
 
-    struct Benefit: Identifiable {
-        let icon: String
-        let text: String
-        var id: String { text }
+    // MARK: For the view
+
+    /// What they came for is first.
+    var benefits: [Benefit] {
+        let all: [(PaywallReason, Benefit)] = [
+            (.photoCoat, Benefit(symbol: "camera.fill", text: "Your own cat's fur, from a photo")),
+            (.brush, Benefit(symbol: "comb.fill", text: "The brush, with its crisp quiet sound")),
+            (.nap, Benefit(symbol: "moon.fill", text: "Nap mode: purring that fades as you drift off")),
+            (.premiumCoat, Benefit(symbol: "pawprint.fill", text: "All 8 coats, thicker fur and up to 12 cats"))
+        ]
+        let first = reason == .moreCats || reason == .density ? .premiumCoat : reason
+        return (all.filter { $0.0 == first } + all.filter { $0.0 != first }).map(\.1)
     }
-
-    static let benefits: [Benefit] = [
-        Benefit(icon: "camera.fill", text: "Grow your own cat's fur from a photo"),
-        Benefit(icon: "paintbrush.pointed.fill", text: "Slow, satisfying brushing with ASMR sound"),
-        Benefit(icon: "pawprint.fill", text: "All coats and up to 12 cats"),
-        Benefit(icon: "sparkles", text: "Densest, most realistic fur")
-    ]
-
-    var isLoading: Bool { subscriptions.isLoadingProducts && subscriptions.products.isEmpty && !Self.demoPrices }
-    var loadError: String? { subscriptions.products.isEmpty && !Self.demoPrices ? subscriptions.loadError : nil }
-
-    /// `-demoPrices YES` (debug builds): show sample plans when the App Store isn't reachable (CI screenshots).
-    private static var demoPrices: Bool {
-        #if DEBUG
-        return UserDefaults.standard.bool(forKey: "demoPrices")
-        #else
-        return false
-        #endif
-    }
-    var isPremium: Bool { subscriptions.isPremium }
 
     var plans: [Plan] {
-        var result: [Plan] = []
-        if let yearly = subscriptions.yearly {
-            let monthlyEquivalent = (yearly.price / 12).formatted(yearly.priceFormatStyle)
-            result.append(Plan(id: yearly.id, title: "Yearly", price: yearly.displayPrice,
-                               detail: "\(monthlyEquivalent) / month, billed yearly",
-                               badge: savingsBadge(yearly: yearly),
-                               hasTrial: subscriptions.trialEligibleIDs.contains(yearly.id)))
-        }
-        if let monthly = subscriptions.monthly {
-            result.append(Plan(id: monthly.id, title: "Monthly", price: monthly.displayPrice,
-                               detail: "Billed monthly", badge: nil,
-                               hasTrial: subscriptions.trialEligibleIDs.contains(monthly.id)))
-        }
-        if result.isEmpty && Self.demoPrices {
-            result = [
-                Plan(id: PremiumProduct.yearly, title: "Yearly", price: "$29.99",
-                     detail: "$2.50 / month, billed yearly", badge: "Save 50%", hasTrial: true),
-                Plan(id: PremiumProduct.monthly, title: "Monthly", price: "$4.99",
-                     detail: "Billed monthly", badge: nil, hasTrial: false)
-            ]
-        }
-        return result
+        let plans = subscriptions.products.map(plan)
+        return plans.isEmpty && LaunchOptions.flag("demoPrices") ? Self.samplePlans : plans
     }
 
-    private func savingsBadge(yearly: Product) -> String? {
-        guard let monthly = subscriptions.monthly, monthly.price > 0 else { return nil }
-        let full = monthly.price * 12
-        let saving = (full - yearly.price) / full
-        let percent = NSDecimalNumber(decimal: saving * 100).intValue
-        return percent >= 5 ? "Save \(percent)%" : nil
-    }
+    var selected: Plan? { plans.first { $0.id == selectedID } ?? plans.first }
+    var isLoading: Bool { plans.isEmpty && !subscriptions.couldNotLoad }
 
-    var selectedPlan: Plan? { plans.first { $0.id == selectedPlanID } ?? plans.first }
+    var buttonTitle: String { selected?.trial == nil ? "Subscribe" : "Start free trial" }
 
-    var ctaTitle: String {
-        guard let plan = selectedPlan else { return "Continue" }
-        return plan.hasTrial ? "Try free, then \(plan.price)" : "Subscribe for \(plan.price)"
-    }
-
-    /// Apple requires the price, period and renewal terms next to the button.
-    var legalText: String {
-        guard let plan = selectedPlan, let product = subscriptions.products.first(where: { $0.id == plan.id }) else {
-            return "Subscriptions renew automatically until canceled."
-        }
-        let period = product.subscription?.subscriptionPeriod.unit == .year ? "year" : "month"
-        var text = ""
-        if plan.hasTrial, let offer = product.subscription?.introductoryOffer {
-            text = "Free for \(Self.describe(offer.period)), then \(plan.price) per \(period). "
-        } else {
-            text = "\(plan.price) per \(period). "
-        }
-        return text + "Renews automatically until canceled. Cancel anytime in Settings at least 24 hours before renewal."
-    }
-
-    private static func describe(_ period: Product.SubscriptionPeriod) -> String {
-        let unit: String
-        switch period.unit {
-        case .day: unit = period.value == 1 ? "day" : "days"
-        case .week: unit = period.value == 1 ? "week" : "weeks"
-        case .month: unit = period.value == 1 ? "month" : "months"
-        case .year: unit = period.value == 1 ? "year" : "years"
-        @unknown default: unit = "days"
-        }
-        return "\(period.value) \(unit)"
+    /// Price, period and renewal next to the button, as the App Store asks.
+    var terms: String {
+        guard let plan = selected else { return "" }
+        let price = plan.trial.map { "Free for \($0), then \(plan.price)." } ?? "\(plan.price)."
+        return price + " Renews automatically until you cancel in your App Store account, at least 24 hours before the period ends."
     }
 
     // MARK: Intents
 
-    func onAppear() async {
-        await subscriptions.loadProducts()
-        if !plans.contains(where: { $0.id == selectedPlanID }), let first = plans.first {
-            selectedPlanID = first.id
-        }
-    }
+    func load() async { await subscriptions.loadProducts() }
 
-    func purchase() async {
-        guard let plan = selectedPlan,
-              let product = subscriptions.products.first(where: { $0.id == plan.id }) else { return }
-        isPurchasing = true
-        defer { isPurchasing = false }
+    func buy() async {
+        guard let id = selected?.id, let product = subscriptions.products.first(where: { $0.id == id }), !isWorking else { return }
+        isWorking = true
+        defer { isWorking = false }
         do {
-            let outcome = try await subscriptions.purchase(product)
-            switch outcome {
-            case .purchased: router.dismiss()
-            case .pending: errorMessage = "Your purchase is waiting for approval. Premium unlocks as soon as it's approved."
+            switch try await subscriptions.purchase(product) {
+            case .purchased: router.closePaywall(unlocked: true)
+            case .pending: message = "Your purchase is waiting for approval. Premium turns on by itself once it's approved."
             case .cancelled: break
             }
         } catch {
-            errorMessage = "The purchase didn't go through. Please try again."
+            message = "The purchase didn't go through, and you weren't charged. Please try again."
         }
     }
 
     func restore() async {
-        isPurchasing = true
-        defer { isPurchasing = false }
-        await subscriptions.restore()
-        if subscriptions.isPremium {
-            router.dismiss()
-        } else {
-            errorMessage = "We didn't find an active subscription for this Apple ID."
+        guard !isWorking else { return }
+        isWorking = true
+        defer { isWorking = false }
+        do {
+            try await subscriptions.restore()
+            if subscriptions.isPremium {
+                router.closePaywall(unlocked: true)
+            } else {
+                message = "There is no active subscription on this Apple Account."
+            }
+        } catch StoreKitError.userCancelled {
+        } catch {
+            message = "The App Store didn't answer. Please try again in a moment."
         }
     }
 
-    func close() {
-        router.dismiss()
+    func close() { router.closePaywall(unlocked: false) }
+
+    // MARK: Plans
+
+    private func plan(_ product: Product) -> Plan {
+        let isYearly = product.id == PremiumProduct.yearly
+        var trial: String?
+        if subscriptions.trialIDs.contains(product.id), let offer = product.subscription?.introductoryOffer {
+            trial = Self.describe(offer.period.unit, offer.period.value * offer.periodCount)
+        }
+        let monthly = subscriptions.products.first { $0.id == PremiumProduct.monthly }
+        return Plan(id: product.id,
+                    title: isYearly ? "Yearly" : "Monthly",
+                    price: "\(product.displayPrice) per \(isYearly ? "year" : "month")",
+                    detail: isYearly ? "\((product.price / 12).formatted(product.priceFormatStyle)) a month" : nil,
+                    badge: isYearly ? monthly.flatMap { Self.saving(yearly: product.price, monthly: $0.price) } : nil,
+                    trial: trial)
     }
+
+    static func saving(yearly: Decimal, monthly: Decimal) -> String? {
+        guard monthly > 0 else { return nil }
+        let percent = NSDecimalNumber(decimal: (monthly * 12 - yearly) / (monthly * 12) * 100).intValue
+        return percent >= 5 ? "Save \(percent)%" : nil
+    }
+
+    static func describe(_ unit: Product.SubscriptionPeriod.Unit, _ value: Int) -> String {
+        func count(_ n: Int, _ word: String) -> String { "\(n) \(word)\(n == 1 ? "" : "s")" }
+        switch unit {
+        case .day: return count(value, "day")
+        case .week: return count(value * 7, "day")
+        case .month: return count(value, "month")
+        case .year: return count(value, "year")
+        @unknown default: return count(value, "day")
+        }
+    }
+
+    private static let samplePlans = [
+        Plan(id: PremiumProduct.yearly, title: "Yearly", price: "$29.99 per year", detail: "$2.50 a month", badge: "Save 49%", trial: "7 days"),
+        Plan(id: PremiumProduct.monthly, title: "Monthly", price: "$4.99 per month", detail: nil, badge: nil, trial: "3 days")
+    ]
 }

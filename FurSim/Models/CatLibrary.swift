@@ -1,43 +1,41 @@
-//
-//  CatLibrary.swift
-//  FurSim
-//
-//  The user's cats and which one is on screen. Source of truth shared by view models.
-//
-
 import CoreGraphics
 import Foundation
 import Observation
 
+/// The user's cats and which one is on screen.
 @MainActor
 @Observable
 final class CatLibrary {
-    @ObservationIgnored private let store: CatStore
-    @ObservationIgnored private var lastSave = Date.distantPast
-    @ObservationIgnored private var coatImageCache: [String: CGImage] = [:]
+    static let freeLimit = 1
+    static let premiumLimit = 12
 
     private(set) var cats: [CatProfile]
     private(set) var selectedID: UUID
 
-    /// A coat being previewed (while creating a cat). Overrides the selected cat's coat on screen.
-    var previewCoat: (source: CoatSource, image: CGImage?)?
+    /// A coat being tried on (in the editor or behind the paywall). Hides the selected cat's own coat.
+    var tryOn: CoatPicture?
 
-    static let freeCatLimit = 1
-    static let premiumCatLimit = 12
+    @ObservationIgnored private let store: CatStore
+    @ObservationIgnored private var images: [String: CGImage] = [:]
+    @ObservationIgnored private var unsavedPetting = 0.0
 
     init(store: CatStore) {
         self.store = store
         let loaded = store.loadCats()
         cats = loaded
-        selectedID = store.selectedCatID.flatMap { id in loaded.first { $0.id == id }?.id } ?? loaded[0].id
+        selectedID = loaded.first { $0.id == store.selectedCatID }?.id ?? loaded[0].id
+        applyLaunchOptions()
     }
 
-    var selected: CatProfile {
-        cats.first { $0.id == selectedID } ?? cats[0]
-    }
+    var selected: CatProfile { cats.first { $0.id == selectedID } ?? cats[0] }
+
+    func cat(_ id: UUID) -> CatProfile? { cats.first { $0.id == id } }
+
+    // MARK: Changes
 
     func select(_ id: UUID) {
-        guard cats.contains(where: { $0.id == id }) else { return }
+        guard id != selectedID, cats.contains(where: { $0.id == id }) else { return }
+        commitPetting()
         selectedID = id
         store.selectedCatID = id
     }
@@ -45,66 +43,93 @@ final class CatLibrary {
     func add(_ cat: CatProfile) {
         cats.append(cat)
         select(cat.id)
-        store.saveCats(cats)
+        store.save(cats)
+    }
+
+    func update(_ id: UUID, name: String, coat: CoatSource) {
+        guard let i = cats.firstIndex(where: { $0.id == id }) else { return }
+        let old = cats[i].coat
+        cats[i].name = name
+        cats[i].coat = coat
+        if old != coat { forgetImage(of: old) }
+        store.save(cats)
     }
 
     func rename(_ id: UUID, to name: String) {
-        guard let i = cats.firstIndex(where: { $0.id == id }) else { return }
-        cats[i].name = name
-        store.saveCats(cats)
+        guard let cat = cat(id) else { return }
+        update(id, name: name, coat: cat.coat)
     }
 
+    /// The last cat can't be deleted: there is always someone to pet.
     func delete(_ id: UUID) {
         guard cats.count > 1, let i = cats.firstIndex(where: { $0.id == id }) else { return }
-        if case .photo(let file) = cats[i].coat {
-            store.deleteCoatImage(named: file)
-            coatImageCache[file] = nil
-        }
-        cats.remove(at: i)
-        if selectedID == id { select(cats[0].id) }
-        store.saveCats(cats)
+        forgetImage(of: cats[i].coat)
+        if selectedID == id { select(cats[i == 0 ? 1 : 0].id) }
+        cats.removeAll { $0.id == id }
+        store.save(cats)
     }
 
-    /// Adds petting time to the selected cat. Saves at most every 5 seconds.
-    func addBond(seconds: Double) {
+    func markFavoriteSpotFound() {
         guard let i = cats.firstIndex(where: { $0.id == selectedID }) else { return }
-        cats[i].bondSeconds += seconds
-        if Date().timeIntervalSince(lastSave) > 5 {
-            lastSave = Date()
-            store.saveCats(cats)
-        }
+        cats[i].favoriteSpotFound = true
+        store.save(cats)
     }
 
+    // MARK: Bond
+
+    /// Called every frame while petting. The cats change (and the UI redraws) only once a second.
+    func addPetting(seconds: Double) {
+        unsavedPetting += seconds
+        if unsavedPetting >= 1 { commitPetting() }
+    }
+
+    private func commitPetting() {
+        guard unsavedPetting > 0, let i = cats.firstIndex(where: { $0.id == selectedID }) else { return }
+        cats[i].bondSeconds += unsavedPetting
+        unsavedPetting = 0
+        store.saveSoon(cats)
+    }
+
+    /// Writes everything to disk now. Call when the app leaves the screen.
     func flush() {
-        store.saveCats(cats)
+        commitPetting()
+        store.save(cats)
+        store.waitUntilSaved()
     }
 
-    func saveCoatImage(_ image: CGImage) -> String? {
+    // MARK: Photo coats
+
+    func saveCoatImage(_ image: CGImage) -> CoatSource? {
         guard let name = store.saveCoatImage(image) else { return nil }
-        coatImageCache[name] = image
-        return name
+        images[name] = image
+        return .photo(fileName: name)
     }
 
-    func coatImage(for source: CoatSource) -> CGImage? {
-        guard case .photo(let file) = source else { return nil }
-        if let cached = coatImageCache[file] { return cached }
-        let image = store.loadCoatImage(named: file)
-        coatImageCache[file] = image
+    func coatImage(named name: String) -> CGImage? {
+        if let image = images[name] { return image }
+        let image = store.loadCoatImage(named: name)
+        images[name] = image
         return image
     }
 
-    /// `-coat calico` / `-catName Luna` launch arguments (CI screenshots).
-    func applyLaunchArguments() {
-        let defaults = UserDefaults.standard
+    private func forgetImage(of coat: CoatSource) {
+        guard case .photo(let name) = coat else { return }
+        images[name] = nil
+        store.deleteCoatImage(named: name)
+    }
+
+    // MARK: CI
+
+    /// `-coat calico -catName Luna -bondMinutes 9 -demoCats YES`
+    private func applyLaunchOptions() {
         guard let i = cats.firstIndex(where: { $0.id == selectedID }) else { return }
-        if let raw = defaults.string(forKey: "coat"), let preset = CoatPreset(rawValue: raw) {
-            cats[i].coat = .preset(preset)
-        }
-        if let name = defaults.string(forKey: "catName") {
-            cats[i].name = name
-        }
-        if defaults.object(forKey: "bondMinutes") != nil {
-            cats[i].bondSeconds = defaults.double(forKey: "bondMinutes") * 60
+        if let preset = LaunchOptions.string("coat").flatMap(CoatPreset.init) { cats[i].coat = .preset(preset) }
+        if let name = LaunchOptions.string("catName") { cats[i].name = name }
+        if let minutes = LaunchOptions.number("bondMinutes") { cats[i].bondSeconds = minutes * 60 }
+        if LaunchOptions.flag("demoCats") {
+            cats = [cats[i],
+                    CatProfile(name: "Olive", coat: .preset(.tortie), bondSeconds: 60 * 61, createdAt: Date() - 86_400 * 40, favoriteSpotFound: true),
+                    CatProfile(name: "Bean", coat: .preset(.gray), bondSeconds: 60 * 20, createdAt: Date() - 86_400 * 12)]
         }
     }
 }

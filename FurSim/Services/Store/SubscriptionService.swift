@@ -1,122 +1,107 @@
-//
-//  SubscriptionService.swift
-//  FurSim
-//
-//  StoreKit 2: loads the Premium products, buys, restores and tracks the entitlement.
-//  Product IDs must match the subscriptions created in App Store Connect (and Products.storekit).
-//
-
 import Foundation
 import Observation
 import StoreKit
 
+/// Must match the subscriptions in App Store Connect and in Config/Products.storekit.
 enum PremiumProduct {
     static let monthly = "com.denis.fursim.premium.monthly"
     static let yearly = "com.denis.fursim.premium.yearly"
-    static let all: [String] = [monthly, yearly]
+    static let all = [yearly, monthly]
 }
 
 enum PurchaseOutcome {
     case purchased, cancelled, pending
 }
 
+/// Premium through StoreKit 2: products, purchase, restore and whether it is active.
 @MainActor
 @Observable
 final class SubscriptionService {
     private(set) var products: [Product] = []
-    private(set) var isPremium = false
-    private(set) var isLoadingProducts = false
-    private(set) var loadError: String?
-    /// Products the user can still get an introductory offer (free trial) for.
-    private(set) var trialEligibleIDs: Set<String> = []
+    private(set) var isPremium: Bool
+    private(set) var isLoading = false
+    private(set) var couldNotLoad = false
+    /// Products with a free trial this user can still get.
+    private(set) var trialIDs: Set<String> = []
 
-    @ObservationIgnored private var updatesTask: Task<Void, Never>?
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private var updates: Task<Void, Never>?
+    private static let cacheKey = "premium.lastKnown"
 
-    init() {
-        #if DEBUG
-        // `-premium YES` launch argument unlocks everything in debug builds (CI screenshots).
-        if UserDefaults.standard.bool(forKey: "premium") { isPremium = true }
-        #endif
-        updatesTask = Task { [weak self] in
-            for await result in Transaction.updates {
-                guard let self else { return }
-                if case .verified(let transaction) = result {
-                    await transaction.finish()
-                }
-                await self.refreshEntitlements()
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        // What StoreKit said last time, so a subscriber never sees locks while it answers.
+        isPremium = defaults.bool(forKey: Self.cacheKey) || LaunchOptions.flag("premium")
+        updates = Task { [weak self] in
+            for await update in Transaction.updates {
+                if case .verified(let transaction) = update { await transaction.finish() }
+                await self?.refreshEntitlement()
             }
-        }
-        Task {
-            await loadProducts()
-            await refreshEntitlements()
         }
     }
 
-    var monthly: Product? { products.first { $0.id == PremiumProduct.monthly } }
-    var yearly: Product? { products.first { $0.id == PremiumProduct.yearly } }
+    deinit { updates?.cancel() }
+
+    /// Call when the app comes to the screen: a subscription may have ended or been bought elsewhere.
+    func refresh() async {
+        await refreshEntitlement()
+        await loadProducts()
+    }
 
     func loadProducts() async {
-        guard products.isEmpty, !isLoadingProducts else { return }
-        isLoadingProducts = true
-        defer { isLoadingProducts = false }
-        do {
-            let loaded = try await Product.products(for: PremiumProduct.all)
-            products = loaded.sorted { $0.price < $1.price }
-            loadError = loaded.isEmpty ? "Subscriptions are not available right now." : nil
-            var eligible = Set<String>()
-            for product in loaded {
-                if let sub = product.subscription, sub.introductoryOffer != nil,
-                   await sub.isEligibleForIntroOffer {
-                    eligible.insert(product.id)
-                }
-            }
-            trialEligibleIDs = eligible
-        } catch {
-            loadError = "Couldn't reach the App Store. Check your connection and try again."
-        }
+        guard products.isEmpty, !isLoading else { return }
+        isLoading = true
+        defer { isLoading = false }
+        let loaded = (try? await Product.products(for: PremiumProduct.all)) ?? []
+        await refreshTrials(loaded)
+        products = loaded.sorted { $0.price > $1.price }
+        couldNotLoad = loaded.isEmpty
     }
 
     func purchase(_ product: Product) async throws -> PurchaseOutcome {
-        let result = try await product.purchase()
-        switch result {
-        case .success(let verification):
-            let transaction = try Self.verified(verification)
+        switch try await product.purchase() {
+        case .success(let result):
+            guard case .verified(let transaction) = result else { throw StoreKitError.notEntitled }
             await transaction.finish()
-            await refreshEntitlements()
+            await refreshEntitlement()
+            await refreshTrials(products)
             return .purchased
-        case .userCancelled:
-            return .cancelled
         case .pending:
             return .pending
+        case .userCancelled:
+            return .cancelled
         @unknown default:
             return .cancelled
         }
     }
 
-    func restore() async {
-        try? await AppStore.sync()
-        await refreshEntitlements()
+    /// Asks the App Store for purchases made on other devices. The system may ask for the password.
+    func restore() async throws {
+        try await AppStore.sync()
+        await refreshEntitlement()
     }
 
-    func refreshEntitlements() async {
-        var premium = false
+    func refreshEntitlement() async {
+        var active = false
         for await result in Transaction.currentEntitlements {
-            if case .verified(let transaction) = result,
-               PremiumProduct.all.contains(transaction.productID),
+            if case .verified(let transaction) = result, PremiumProduct.all.contains(transaction.productID),
                transaction.revocationDate == nil {
-                premium = true
+                active = true
             }
         }
-        #if DEBUG
-        if UserDefaults.standard.bool(forKey: "premium") { premium = true }
-        #endif
-        isPremium = premium
+        defaults.set(active, forKey: Self.cacheKey)
+        let premium = active || LaunchOptions.flag("premium")
+        if premium != isPremium { isPremium = premium }
     }
 
-    private static func verified<T>(_ result: VerificationResult<T>) throws -> T {
-        switch result {
-        case .verified(let value): return value
-        case .unverified(_, let error): throw error
+    private func refreshTrials(_ products: [Product]) async {
+        var ids = Set<String>()
+        for product in products {
+            if let subscription = product.subscription, subscription.introductoryOffer?.paymentMode == .freeTrial,
+               await subscription.isEligibleForIntroOffer {
+                ids.insert(product.id)
+            }
         }
+        trialIDs = ids
     }
 }

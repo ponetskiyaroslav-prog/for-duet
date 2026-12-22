@@ -1,8 +1,3 @@
-//
-//  CatsViewModel.swift
-//  FurSim
-//
-
 import CoreGraphics
 import Foundation
 import Observation
@@ -10,59 +5,56 @@ import Observation
 @MainActor
 @Observable
 final class CatsViewModel {
+    /// The cat waiting for "are you sure?".
+    var catToDelete: CatProfile?
+
     @ObservationIgnored private let library: CatLibrary
+    @ObservationIgnored private let gallery: CoatGallery
     @ObservationIgnored private let subscriptions: SubscriptionService
     @ObservationIgnored private let router: AppRouter
 
-    var renamingCat: CatProfile?
-    var renameText = ""
-
-    init(library: CatLibrary, subscriptions: SubscriptionService, router: AppRouter) {
+    init(library: CatLibrary, gallery: CoatGallery, subscriptions: SubscriptionService, router: AppRouter) {
         self.library = library
+        self.gallery = gallery
         self.subscriptions = subscriptions
         self.router = router
     }
 
     var cats: [CatProfile] { library.cats }
-    var selectedID: UUID { library.selectedID }
     var canDelete: Bool { library.cats.count > 1 }
+    var isFull: Bool { subscriptions.isPremium && library.cats.count >= CatLibrary.premiumLimit }
 
-    func coatImage(for cat: CatProfile) -> CGImage? {
-        library.coatImage(for: cat.coat)
-    }
+    func isSelected(_ cat: CatProfile) -> Bool { cat.id == library.selectedID }
+    func isLocked(_ cat: CatProfile) -> Bool { cat.coat.isPremium && !subscriptions.isPremium && !isSelected(cat) }
+    func swatch(of cat: CatProfile) -> CGImage? { gallery.swatch(of: cat.coat) }
 
     func select(_ cat: CatProfile) {
-        if cat.coat.needsPremium && !subscriptions.isPremium {
-            router.presentPaywall(cat.coat.shaderIndex == CoatSource.photoShaderIndex ? .photoCoat : .premiumCoat)
+        guard !isLocked(cat) else {
+            // Show the cat behind the paywall.
+            library.tryOn = gallery.picture(of: cat.coat)
+            router.presentPaywall(.premiumCoat) { [library] in library.select(cat.id) }
             return
         }
         library.select(cat.id)
-        router.dismiss()
+        router.sheet = nil
     }
 
     func addCat() {
-        let limit = subscriptions.isPremium ? CatLibrary.premiumCatLimit : CatLibrary.freeCatLimit
-        if library.cats.count >= limit {
-            if subscriptions.isPremium { return }
-            router.presentPaywall(.secondCat)
+        guard subscriptions.isPremium || library.cats.count < CatLibrary.freeLimit else {
+            router.presentPaywall(.moreCats) { [router] in router.openEditor(.newCat) }
             return
         }
-        router.show(.newCat)
+        guard !isFull else { return }
+        router.openEditor(.newCat)
     }
 
-    func startRename(_ cat: CatProfile) {
-        renamingCat = cat
-        renameText = cat.name
+    func edit(_ cat: CatProfile) {
+        library.select(cat.id)
+        router.openEditor(.existing(cat.id))
     }
 
-    func commitRename() {
-        guard let cat = renamingCat else { return }
-        let name = renameText.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !name.isEmpty { library.rename(cat.id, to: String(name.prefix(24))) }
-        renamingCat = nil
-    }
-
-    func delete(_ cat: CatProfile) {
-        library.delete(cat.id)
+    func confirmDelete() {
+        if let cat = catToDelete { library.delete(cat.id) }
+        catToDelete = nil
     }
 }

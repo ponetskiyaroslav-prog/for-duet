@@ -1,54 +1,59 @@
-//
-//  OnboardingViewModel.swift
-//  FurSim
-//
-
 import Foundation
 import Observation
 
+/// The first minute: pet the cat until it purrs, name it, and give it your own cat's fur.
 @MainActor
 @Observable
 final class OnboardingViewModel {
-    struct Page: Identifiable {
-        let id: Int
-        let symbol: String
-        let title: String
-        let text: String
-    }
+    enum Step: Int, CaseIterable { case pet, name, photo }
 
-    let pages: [Page] = [
-        Page(id: 0, symbol: "hand.raised.fill", title: "Pet a cat that purrs back",
-             text: "Every single hair moves under your finger. Stroke along the fur and listen."),
-        Page(id: 1, symbol: "camera.fill", title: "Bring your own cat",
-             text: "Pick a photo of your cat and we grow its real coat, markings and all."),
-        Page(id: 2, symbol: "headphones", title: "Made for calm",
-             text: "Soft purring, gentle haptics and the hush of fur. Best with headphones.")
-    ]
-
-    var pageIndex = 0
-    var catName = ""
+    private(set) var step = Step.pet
+    var name: String
 
     @ObservationIgnored private let settings: SettingsModel
     @ObservationIgnored private let library: CatLibrary
+    @ObservationIgnored private let petting: PettingViewModel
     @ObservationIgnored private let router: AppRouter
 
-    init(settings: SettingsModel, library: CatLibrary, router: AppRouter) {
+    init(settings: SettingsModel, library: CatLibrary, petting: PettingViewModel, router: AppRouter) {
         self.settings = settings
         self.library = library
+        self.petting = petting
         self.router = router
-        catName = library.selected.name
+        name = library.selected.name
+        if let raw = LaunchOptions.number("onboardingStep"), let s = Step(rawValue: Int(raw)) { step = s }
+        petting.isTeaching = step == .pet
     }
 
-    var isLastPage: Bool { pageIndex >= pages.count }
+    /// 0...1 while the user is learning to pet.
+    var purr: Double { petting.purr }
+    var catName: String { library.selected.name }
+
+    /// The lesson is over when the cat purrs from the user's own strokes.
+    var isLessonDone: Bool { step == .pet && petting.cat.bondSeconds >= 2 && petting.purr >= 0.5 }
 
     func next() {
-        if pageIndex < pages.count { pageIndex += 1 }
+        switch step {
+        case .pet:
+            petting.isTeaching = false
+            step = .name
+        case .name:
+            if let clean = CatProfile.cleanName(name) { library.rename(library.selected.id, to: clean) }
+            step = .photo
+        case .photo:
+            finish()
+        }
+    }
+
+    /// Their own cat first: the paywall comes when they want to keep its fur.
+    func usePhoto() {
+        settings.hasCompletedOnboarding = true
+        router.openEditor(.existing(library.selected.id))
     }
 
     func finish() {
-        let name = catName.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !name.isEmpty { library.rename(library.selected.id, to: String(name.prefix(24))) }
+        petting.isTeaching = false
         settings.hasCompletedOnboarding = true
-        router.presentPaywall(.onboarding)
+        router.presentPaywall(.welcome)
     }
 }

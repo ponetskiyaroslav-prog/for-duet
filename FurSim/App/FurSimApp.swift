@@ -1,8 +1,3 @@
-//
-//  FurSimApp.swift
-//  FurSim
-//
-
 import SwiftUI
 
 @main

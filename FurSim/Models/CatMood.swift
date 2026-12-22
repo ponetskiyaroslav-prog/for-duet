@@ -1,30 +1,42 @@
-//
-//  CatMood.swift
-//  FurSim
-//
-//  Pure logic: how the cat reacts to strokes. Stroking along the fur makes it purr,
-//  against the fur makes it stop, and the purr fades slowly when you stop petting.
-//
-
 import Foundation
 
+/// How the cat feels about the last strokes. Pure logic, no UI and no clock of its own.
 struct CatMood: Equatable {
-    /// 0...1
-    private(set) var purr: Float = 0
-
-    mutating func update(isTouching: Bool, strokeSpeed: Float, alongGrain: Float, tool: FurTool, dt: Float) {
-        let moving = isTouching && strokeSpeed > 1.5
-        if moving {
-            let gain: Float = tool == .hand ? 0.45 : 0.3
-            if alongGrain > 0.2 {
-                purr = min(1, purr + dt * gain)
-            } else if alongGrain < -0.2 {
-                purr = max(0, purr - dt * 0.9)
-            }
-        } else {
-            purr = max(0, purr - dt * (isTouching ? 0.04 : 0.12))
-        }
+    struct Stroke {
+        var isTouching = false
+        /// cm/s
+        var speed: Float = 0
+        /// -1 against the fur ... 1 along the fur.
+        var alongGrain: Float = 0
+        /// The finger is on the cat's favorite spot.
+        var onFavoriteSpot = false
     }
 
-    var isPurring: Bool { purr > 0.05 }
+    /// 0...1
+    private(set) var purr: Float = 0
+    private var delight: Float = 0
+
+    /// Along the fur the purr grows, against it the cat goes quiet, and without petting it fades slowly.
+    /// Returns true when the cat is delighted: every second of stroking its favorite spot.
+    mutating func update(_ stroke: Stroke, tool: FurTool, dt: Float) -> Bool {
+        guard stroke.isTouching, stroke.speed > 1.5 else {
+            purr = max(0, purr - dt * (stroke.isTouching ? 0.04 : 0.12))
+            return false
+        }
+        if stroke.alongGrain > 0.2 {
+            let gain: Float = (tool == .hand ? 0.45 : 0.3) * (stroke.onFavoriteSpot ? 2 : 1)
+            purr = min(1, purr + dt * gain)
+            if stroke.onFavoriteSpot {
+                delight += dt
+                if delight >= 1 {
+                    delight = 0
+                    return true
+                }
+            }
+        } else if stroke.alongGrain < -0.2 {
+            purr = max(0, purr - dt * 0.9)
+            delight = 0
+        }
+        return false
+    }
 }

@@ -1,8 +1,3 @@
-//
-//  FurQuality.swift
-//  FurSim
-//
-
 import Foundation
 
 enum FurQuality: Int, CaseIterable, Identifiable, Codable {
@@ -26,5 +21,5 @@ enum FurQuality: Int, CaseIterable, Identifiable, Codable {
         }
     }
 
-    static let medium: FurQuality = .balanced
+    var isPremium: Bool { self == .dense }
 }

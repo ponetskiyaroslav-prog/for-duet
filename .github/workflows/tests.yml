@@ -1,0 +1,43 @@
+name: Build and test
+
+on:
+  push:
+    branches: [main, rebuild]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unit tests in the simulator
+        run: |
+          mkdir -p out
+          xcodebuild -version | tee out/xcode.txt
+          set -o pipefail
+          xcodebuild test -project FurSim.xcodeproj -scheme FurSim -destination "id=$(bash ci/pick-simulator.sh)" \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO > out/test.log 2>&1 && echo PASSED > out/result.txt || { echo FAILED > out/result.txt; FAILED=1; }
+          grep -E "error:|warning: |Test Case.*(failed|passed|skipped)|Executed|\*\* " out/test.log | sort -u > out/summary.txt || true
+          cat out/summary.txt
+          exit ${FAILED:-0}
+      - name: Release build for a real iPhone
+        run: |
+          set -o pipefail
+          xcodebuild build -project FurSim.xcodeproj -scheme FurSim -configuration Release -destination "generic/platform=iOS" \
+            -derivedDataPath build-release CODE_SIGNING_ALLOWED=NO > out/release.log 2>&1 && echo RELEASE_OK >> out/result.txt || { echo RELEASE_FAILED >> out/result.txt; FAILED=1; }
+          grep -E "error:|warning: |\*\* " out/release.log | sort -u > out/release-summary.txt || true
+          cat out/release-summary.txt
+          exit ${FAILED:-0}
+      - name: Publish the logs to the ci-tests branch
+        if: always()
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gzip -f out/*.log; bash ci/publish.sh out ci-tests
