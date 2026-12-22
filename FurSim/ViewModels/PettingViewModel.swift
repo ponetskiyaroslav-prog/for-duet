@@ -106,7 +106,7 @@ final class PettingViewModel {
     // MARK: Every frame
 
     private func handle(_ frame: FurFrame) {
-        let settings = settings.settings
+        let settings = self.settings.settings
         let premium = subscriptions.isPremium
         if tool.isPremium && !premium { tool = .hand }
 

@@ -1,45 +1,42 @@
 # Fur & Purr: release checklist
 
-What is already in the code, and what only you can do in App Store Connect / Xcode.
-
 ## Already in the app
-- StoreKit 2 subscriptions: `com.denis.fursim.premium.monthly` ($4.99/mo) and `com.denis.fursim.premium.yearly` ($29.99/yr),
-  one subscription group "Premium". Paywall with price, period, renewal terms, Restore, Terms and Privacy links,
-  Manage subscription in Settings.
-- Free trial is shown only when the App Store says the user is eligible (introductory offer).
-- `Products.storekit` for testing purchases locally (Xcode: Product > Scheme > Edit Scheme > Run > Options > StoreKit Configuration).
-- Privacy manifest (`PrivacyInfo.xcprivacy`): no tracking, no data collected, UserDefaults reason CA92.1.
-- Photos are picked with the system photo picker: no photo library permission prompt, nothing leaves the device.
-- `ITSAppUsesNonExemptEncryption = NO` (no export compliance questions).
-- iPhone only, portrait, iOS 17+.
+- StoreKit 2 subscriptions `com.denis.fursim.premium.yearly` ($29.99) and `com.denis.fursim.premium.monthly` ($4.99) in one group.
+  The paywall shows price, period, trial, renewal terms, Restore, Terms and Privacy. Settings has Manage subscription.
+- A free trial is offered only when the App Store says the user can still get one.
+- Privacy manifest: no tracking, no data collected. The app makes no network requests of its own.
+- Photos come through the system picker, so there is no permission prompt. They are processed on the iPhone.
+- Privacy screen inside the app. `ITSAppUsesNonExemptEncryption = NO`. iPhone only, portrait, iOS 17+.
 
-## Free vs Premium (change in code if you want a different split)
+## Free and Premium
 | Free | Premium |
 |---|---|
-| 1 cat, Ginger and Silver tabby coats | Up to 12 cats, all coats |
-| Hand tool, purring, fur sounds | Brush tool |
-| Light and Balanced density | Dense fur |
-| Photo coat preview | Saving your cat's coat from a photo |
+| 1 cat, Ginger and Silver tabby | Up to 12 cats, all 8 coats |
+| Hand, purring, fur sounds, favorite spot, bond | Brush, Nap mode |
+| Light and Balanced fur | Dense fur |
+| Trying on any coat and your cat's fur from a photo | Keeping them |
 
-Paywall appears: after onboarding (can be closed), on the brush, on locked coats, on saving a photo coat, on a second cat.
+To move a feature to the other side, change `isPremium` in `FurTool`, `FurQuality` or `Coat`, or `startNap` in `PettingViewModel`.
+
+The paywall opens after onboarding, and when the user taps something Premium. After a purchase the app finishes
+what they were doing: saves the cat, picks up the brush, starts the nap.
 
 ## Your steps
-1. **Apple Developer**: set your Team in Xcode (Signing & Capabilities). Change the bundle id `com.denis.fursim`
-   if you want another one, and then also the product ids in `SubscriptionService.swift` and `Products.storekit`.
-2. **App Store Connect > App**: create the app with the same bundle id. Name idea: "Fur & Purr" (check availability).
-3. **Subscriptions**: create group "Premium" and two auto-renewable subscriptions with the ids above.
-   Prices: $4.99 monthly, $29.99 yearly (or your choice). Introductory offer: free trial (3 days monthly,
-   1 week yearly in the test config, your choice). Add the localized display name and description, and a review screenshot of the paywall.
-4. **Paid Applications agreement, tax and banking** must be active, or products won't load.
-5. **Links**: replace `privacyURL` and `supportEmail` in `SettingsViewModel.swift` with your real privacy policy page
-   and support address. Terms link currently points to Apple's standard EULA, which is fine if you use it.
-6. **App Privacy** questionnaire: "Data Not Collected" matches the current code (no analytics, no network).
-7. **Screenshots**: the CI produces 6.3" screenshots (1206x2622). App Store also wants 6.9" (1320x2868);
-   change the simulator in the workflow to an iPhone Pro Max to get them.
-8. **TestFlight**: archive from Xcode (Product > Archive) and upload. Test a sandbox purchase on device.
-9. **Review notes**: mention that the photo feature works fully on device and that Premium can be tested with a sandbox account.
+1. **Xcode**: choose your Team. If you change the bundle id `com.denis.fursim`, change the product ids in
+   `SubscriptionService.swift` and `Config/Products.storekit` too.
+2. **App Store Connect**: create the app with the same bundle id. Check that the name "Fur & Purr" is free.
+3. **Subscriptions**: a group "Premium" with the two ids above, prices, and introductory offers (the test file has
+   3 days for monthly and 1 week for yearly). Add names, descriptions and a review screenshot of the paywall.
+4. **Paid Applications agreement, tax and banking** must be active, or the products don't load.
+5. **Support address**: put it into `AppLinks.supportEmail`; until then Settings hides "Contact support".
+6. **Privacy policy URL**: App Store Connect needs a public page. The text of the Privacy screen in the app is a good start.
+7. **App Privacy**: "Data Not Collected" matches the code.
+8. **Screenshots**: CI makes 6.3" ones. For 6.9", set `kind: "Pro Max"` in `pictures.yml`.
+9. **TestFlight**: Product > Archive, then a sandbox purchase on a real iPhone.
 
-## Launch arguments (debug builds, used by CI screenshots)
-`-skipOnboarding YES`, `-premium YES`, `-demo YES` (virtual finger), `-tool 0|1`, `-strength 0.7`,
-`-coat ginger|silver|black|white|calico`, `-catName Luna`, `-bondMinutes 10`, `-demoPhotoCoat YES`,
-`-sheet paywall|cats|newCat|settings`, `-scanDemo YES`, `-demoPrices YES`.
+## Launch arguments (debug builds only; a release build ignores them)
+`-skipOnboarding YES`, `-onboardingStep 0|1|2`, `-premium YES`, `-demoPrices YES`, `-demoCats YES`,
+`-screen paywall|brushPaywall|photoPaywall|cats|editor|photo|adjust|settings|nap|sleep`, `-photoPath /path`,
+`-coat ginger|silver|brown|black|white|gray|calico|tortie`, `-catName Luna`, `-bondMinutes 9`, `-tool 0|1`, `-strength 0.7`,
+`-demo YES`, `-demoPattern grain|play|brush`, `-showTouch YES`, `-hideUI YES`, `-keepControls YES`, `-cameraZoom 1.9`,
+`-captureSeconds 12`, `-audioLog YES`, `-noBreathing YES`.

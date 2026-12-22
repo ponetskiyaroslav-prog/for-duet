@@ -112,7 +112,7 @@ final class SoundEngine: @unchecked Sendable {
     }
 
     private func stopEngine() {
-        observers.forEach(NotificationCenter.default.removeObserver)
+        observers.forEach { NotificationCenter.default.removeObserver($0) }
         observers = []
         engine?.stop()
         engine = nil
