@@ -104,6 +104,14 @@ final class PaywallViewModel {
         }
     }
 
+    /// Only in builds for testers, see `BuildFlavor`.
+    var canUnlockForTesting: Bool { BuildFlavor.isInternalTest }
+
+    func unlockForTesting() {
+        subscriptions.unlockForTesting()
+        if subscriptions.isPremium { router.closePaywall(unlocked: true) }
+    }
+
     func close() { router.closePaywall(unlocked: false) }
 
     // MARK: Plans

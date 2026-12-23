@@ -91,7 +91,13 @@ struct PaywallView: View {
         } else {
             VStack(spacing: 10) {
                 Text("The App Store can't be reached right now.").font(.callout).foregroundStyle(Theme.cream)
-                Button("Try again") { Task { await viewModel.load() } }.buttonStyle(QuietButtonStyle())
+                HStack(spacing: 6) {
+                    Button("Try again") { Task { await viewModel.load() } }
+                    if viewModel.canUnlockForTesting {
+                        Button("Unlock for testing", action: viewModel.unlockForTesting)
+                    }
+                }
+                .buttonStyle(QuietButtonStyle())
             }
             .frame(height: 130)
         }

@@ -27,11 +27,18 @@ final class SubscriptionService {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var updates: Task<Void, Never>?
     private static let cacheKey = "premium.lastKnown"
+    private static let testerKey = "premium.tester"
+
+    /// Premium without a purchase, only in builds for testers.
+    private var isUnlockedForTesting: Bool {
+        LaunchOptions.flag("premium") || (BuildFlavor.isInternalTest && defaults.bool(forKey: Self.testerKey))
+    }
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         // What StoreKit said last time, so a subscriber never sees locks while it answers.
         isPremium = defaults.bool(forKey: Self.cacheKey) || LaunchOptions.flag("premium")
+            || (BuildFlavor.isInternalTest && defaults.bool(forKey: Self.testerKey))
         updates = Task { [weak self] in
             for await update in Transaction.updates {
                 if case .verified(let transaction) = update { await transaction.finish() }
@@ -81,6 +88,12 @@ final class SubscriptionService {
         await refreshEntitlement()
     }
 
+    func unlockForTesting() {
+        guard BuildFlavor.isInternalTest else { return }
+        defaults.set(true, forKey: Self.testerKey)
+        isPremium = true
+    }
+
     func refreshEntitlement() async {
         var active = false
         for await result in Transaction.currentEntitlements {
@@ -90,7 +103,7 @@ final class SubscriptionService {
             }
         }
         defaults.set(active, forKey: Self.cacheKey)
-        let premium = active || LaunchOptions.flag("premium")
+        let premium = active || isUnlockedForTesting
         if premium != isPremium { isPremium = premium }
     }
 

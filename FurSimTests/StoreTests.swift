@@ -9,8 +9,8 @@ final class StoreTests: XCTestCase {
     private var defaults: UserDefaults!
 
     override func setUp() async throws {
-        let config = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Config/Products.storekit")
+        // From the test bundle: Xcode Cloud runs tests on a machine that has no source code.
+        let config = try XCTUnwrap(Bundle(for: StoreTests.self).url(forResource: "Products", withExtension: "storekit"))
         session = try SKTestSession(contentsOf: config)
         session.resetToDefaultState()
         session.disableDialogs = true

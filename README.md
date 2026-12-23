@@ -24,6 +24,7 @@ FurSim/
   Design/      цвета, кнопки, общие элементы
 FurSimTests/   логика, хранение, звук, шейдер, фото, покупки
 Config/        Products.storekit
+ci_scripts/    скрипты Xcode Cloud, подходят и для других приложений
 ci/            скрипты для скриншотов и видео
 ```
 View знает только свою ViewModel. Рендер не знает про котов и экраны: получает `FurLook` и окрас, отдаёт `FurFrame`.
@@ -34,6 +35,7 @@ View знает только свою ViewModel. Рендер не знает п
 свою случайность. Тест `testFurComesToRestAfterAStroke` гоняет настоящий шейдер и следит, чтобы это не сломалось.
 
 ## CI
+- Xcode Cloud и TestFlight: `XCODE_CLOUD.md`, скрипты в `ci_scripts/`.
 - `tests.yml`: автотесты в симуляторе и Release-сборка для iPhone, логи в ветке `ci-tests`.
 - `pictures.yml`: скриншоты всех экранов (`ci-screenshots`, `ci-screenshots-small`) и видео шерсти (`ci-videos`).
 
