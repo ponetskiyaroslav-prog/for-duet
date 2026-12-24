@@ -3,413 +3,189 @@
 	archiveVersion = 1;
 	classes = {
 	};
-	objectVersion = 56;
+	objectVersion = 77;
 	objects = {
 
 /* Begin PBXBuildFile section */
-		3CE94F1D5CC9273D4E753D39 /* App/AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86EBB2234F0126974491D284 /* App/AppModel.swift */; };
-		3474FB215C5D92749C3A32EB /* App/FurSimApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 461B40E5B72813F0AFF5D2DF /* App/FurSimApp.swift */; };
-		BEED20CE964775CF17B78B1E /* App/RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DFC6331C596F157BC5E36763 /* App/RootView.swift */; };
-		B34E540862A1811D68491F2E /* Models/AppSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 252AD907FA18DE8F68666148 /* Models/AppSettings.swift */; };
-		28DF393E4F3ECE2C59797AB6 /* Models/CatLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8DC15C47250F0B240DF8803 /* Models/CatLibrary.swift */; };
-		BDD3802991CE8DC54C9ECE1D /* Models/CatMood.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA501864205CDC2EF9A62186 /* Models/CatMood.swift */; };
-		60F9C1BAA64D2978800CF332 /* Models/CatProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 838B9C026F4BDA85B0FBB4C2 /* Models/CatProfile.swift */; };
-		4F4D5D792E3217BAF4DC6DEF /* Models/CoatPreset.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C75571D911B6F9788D0EE48 /* Models/CoatPreset.swift */; };
-		A969B085305A1D28E3222192 /* Models/FurQuality.swift in Sources */ = {isa = PBXBuildFile; fileRef = 292D302A095599AA52C86EC6 /* Models/FurQuality.swift */; };
-		8D0FEEFDDEB3626BEFCB6D8D /* Models/FurTool.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F38C0A3EB0CD2110FE06F65 /* Models/FurTool.swift */; };
-		A623916E2E6EE2369D911F71 /* Services/Audio/SoundscapeEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34CA0C2B85E70627930242CB /* Services/Audio/SoundscapeEngine.swift */; };
-		DF1980E1C45EAFA0ABC7C5CB /* Services/CoatExtraction/CoatExtractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = E045AB2F963652C0E6E9B4C3 /* Services/CoatExtraction/CoatExtractor.swift */; };
-		4A26385754FFF24CCF007786 /* Services/Persistence/CatStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BCAD1A05C55393C6C573850 /* Services/Persistence/CatStore.swift */; };
-		25E0C00D1B6151F722D17D0D /* Services/Persistence/SettingsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64D3560BCDBFA0F02E0C4CD0 /* Services/Persistence/SettingsStore.swift */; };
-		6EDD9E99422D1CC054802393 /* Services/Rendering/FurFrameRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A7CC1C9B5BCAA634F7D8ED6 /* Services/Rendering/FurFrameRecorder.swift */; };
-		2D0745E5FF803868676BE787 /* Services/Rendering/FurRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58C6E3301BD5F188A6CC5FBD /* Services/Rendering/FurRenderer.swift */; };
-		8158CDFC07738FDABA8567BF /* Services/Rendering/MathUtils.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BA774AC15AB715A9ADC1229 /* Services/Rendering/MathUtils.swift */; };
-		A0AB3AB20F2405D0F6BC8514 /* Services/Store/SubscriptionService.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9F14E88FEB9D9AF56D885ED /* Services/Store/SubscriptionService.swift */; };
-		0D38B76FCA9B50AFFC891CCB /* ViewModels/CatsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC26B618161F357F84902A78 /* ViewModels/CatsViewModel.swift */; };
-		A2A06BEB350A6DC2157AA22B /* ViewModels/NewCatViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3AB4C8FA233DCC212F97F7F /* ViewModels/NewCatViewModel.swift */; };
-		2166A02A0E20ADBA68F38CB6 /* ViewModels/OnboardingViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81C401B81F8E0162B35FDA03 /* ViewModels/OnboardingViewModel.swift */; };
-		C00382C80EDC461A7C90CD12 /* ViewModels/PaywallViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF6B1D4931700336526064B9 /* ViewModels/PaywallViewModel.swift */; };
-		8D135DF1C709B49CF0D4D977 /* ViewModels/PettingViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C63667477371DD69B6ED7183 /* ViewModels/PettingViewModel.swift */; };
-		1D4C3BE2CA577A6D57DC09B5 /* ViewModels/SettingsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9244069858BB692FF682E4C8 /* ViewModels/SettingsViewModel.swift */; };
-		DF1719B38A8F423507DADF24 /* Views/Cats/CatsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0AE19A24E6BAD722695BDF04 /* Views/Cats/CatsView.swift */; };
-		3EE99BC4E726F9FDFEDCFD81 /* Views/Cats/NewCatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B8C601C256E8C2ECC9F4F36 /* Views/Cats/NewCatView.swift */; };
-		69293F01F65BB615BE63CD72 /* Views/Components/CatAvatar.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5104C9B8A2E0024B68E0EA5 /* Views/Components/CatAvatar.swift */; };
-		3932FFA0CE329BE4BDE18A8B /* Views/Onboarding/OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41FE69AB23897128A936BA9D /* Views/Onboarding/OnboardingView.swift */; };
-		076C4B98E46F7181A18A6598 /* Views/Paywall/PaywallView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FB3C5FA3580F263FC9307B0 /* Views/Paywall/PaywallView.swift */; };
-		F6C3E6A69965D18AB057BB12 /* Views/Petting/FurMetalView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A917BDAA98DE7A91955C1283 /* Views/Petting/FurMetalView.swift */; };
-		FB64A589C6D37707EEB13203 /* Views/Petting/PettingScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA97A6753692A4CBDC7F45AA /* Views/Petting/PettingScreen.swift */; };
-		1FE75209FF94A53D399EEC57 /* Views/Settings/SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 741AE769E5CFA1EE84E178EF /* Views/Settings/SettingsView.swift */; };
-		9696F9F7D5684C9321642702 /* Services/Rendering/FurShaders.metal in Sources */ = {isa = PBXBuildFile; fileRef = C892904D928C288162126BBD /* Services/Rendering/FurShaders.metal */; };
-		B14989CE54F11C5F8CAF84E4 /* Resources/Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 1F8B526FD4FF74601EAE797C /* Resources/Assets.xcassets */; };
-		2C7DB6EBE26C0698A041188E /* Resources/PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = ACBD8EFDBCF400AE5536941C /* Resources/PrivacyInfo.xcprivacy */; };
+		5E0C7B1A94D24F6688A31B70 /* Products.storekit in Resources */ = {isa = PBXBuildFile; fileRef = 253545033BA1E7BF5D22AF6E /* Products.storekit */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		431387EB7262E1CFC79B125E = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 4DC844ABCCFC0D132D087C1C /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = D2A57DC1D883FD21FB995169;
+			remoteInfo = FurSim;
+		};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXFileReference section */
-		D2A57DC1D883FD21FB995169 /* FurSim.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FurSim.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		86EBB2234F0126974491D284 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppModel.swift"; sourceTree = "<group>"; };
-		461B40E5B72813F0AFF5D2DF /* FurSimApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FurSimApp.swift"; sourceTree = "<group>"; };
-		DFC6331C596F157BC5E36763 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RootView.swift"; sourceTree = "<group>"; };
-		252AD907FA18DE8F68666148 /* AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppSettings.swift"; sourceTree = "<group>"; };
-		A8DC15C47250F0B240DF8803 /* CatLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CatLibrary.swift"; sourceTree = "<group>"; };
-		DA501864205CDC2EF9A62186 /* CatMood.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CatMood.swift"; sourceTree = "<group>"; };
-		838B9C026F4BDA85B0FBB4C2 /* CatProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CatProfile.swift"; sourceTree = "<group>"; };
-		7C75571D911B6F9788D0EE48 /* CoatPreset.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CoatPreset.swift"; sourceTree = "<group>"; };
-		292D302A095599AA52C86EC6 /* FurQuality.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FurQuality.swift"; sourceTree = "<group>"; };
-		8F38C0A3EB0CD2110FE06F65 /* FurTool.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FurTool.swift"; sourceTree = "<group>"; };
-		34CA0C2B85E70627930242CB /* SoundscapeEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SoundscapeEngine.swift"; sourceTree = "<group>"; };
-		E045AB2F963652C0E6E9B4C3 /* CoatExtractor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CoatExtractor.swift"; sourceTree = "<group>"; };
-		1BCAD1A05C55393C6C573850 /* CatStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CatStore.swift"; sourceTree = "<group>"; };
-		64D3560BCDBFA0F02E0C4CD0 /* SettingsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SettingsStore.swift"; sourceTree = "<group>"; };
-		3A7CC1C9B5BCAA634F7D8ED6 /* FurFrameRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FurFrameRecorder.swift"; sourceTree = "<group>"; };
-		58C6E3301BD5F188A6CC5FBD /* FurRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FurRenderer.swift"; sourceTree = "<group>"; };
-		0BA774AC15AB715A9ADC1229 /* MathUtils.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MathUtils.swift"; sourceTree = "<group>"; };
-		D9F14E88FEB9D9AF56D885ED /* SubscriptionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SubscriptionService.swift"; sourceTree = "<group>"; };
-		FC26B618161F357F84902A78 /* CatsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CatsViewModel.swift"; sourceTree = "<group>"; };
-		D3AB4C8FA233DCC212F97F7F /* NewCatViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NewCatViewModel.swift"; sourceTree = "<group>"; };
-		81C401B81F8E0162B35FDA03 /* OnboardingViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "OnboardingViewModel.swift"; sourceTree = "<group>"; };
-		AF6B1D4931700336526064B9 /* PaywallViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PaywallViewModel.swift"; sourceTree = "<group>"; };
-		C63667477371DD69B6ED7183 /* PettingViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PettingViewModel.swift"; sourceTree = "<group>"; };
-		9244069858BB692FF682E4C8 /* SettingsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SettingsViewModel.swift"; sourceTree = "<group>"; };
-		0AE19A24E6BAD722695BDF04 /* CatsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CatsView.swift"; sourceTree = "<group>"; };
-		4B8C601C256E8C2ECC9F4F36 /* NewCatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NewCatView.swift"; sourceTree = "<group>"; };
-		E5104C9B8A2E0024B68E0EA5 /* CatAvatar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CatAvatar.swift"; sourceTree = "<group>"; };
-		41FE69AB23897128A936BA9D /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "OnboardingView.swift"; sourceTree = "<group>"; };
-		4FB3C5FA3580F263FC9307B0 /* PaywallView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PaywallView.swift"; sourceTree = "<group>"; };
-		A917BDAA98DE7A91955C1283 /* FurMetalView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FurMetalView.swift"; sourceTree = "<group>"; };
-		CA97A6753692A4CBDC7F45AA /* PettingScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PettingScreen.swift"; sourceTree = "<group>"; };
-		741AE769E5CFA1EE84E178EF /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SettingsView.swift"; sourceTree = "<group>"; };
-		C892904D928C288162126BBD /* FurShaders.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = "FurShaders.metal"; sourceTree = "<group>"; };
-		98BA0309DC7B425A3BC21ECF /* FurSim-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "FurSim-Bridging-Header.h"; sourceTree = "<group>"; };
-		B486EC65C1AF416B376BFF45 /* ShaderTypes.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "ShaderTypes.h"; sourceTree = "<group>"; };
-		1F8B526FD4FF74601EAE797C /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "Assets.xcassets"; sourceTree = "<group>"; };
-		ACBD8EFDBCF400AE5536941C /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = "PrivacyInfo.xcprivacy"; sourceTree = "<group>"; };
-		5BCFD9AF8BAD137596814673 /* Products.storekit */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Products.storekit"; sourceTree = "<group>"; };
+		7D7456D7AD2FBBD2620080DB /* FurSim.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FurSim.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		49C5139EFBCF069A68E8E24A /* FurSimTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FurSimTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		253545033BA1E7BF5D22AF6E /* Products.storekit */ = {isa = PBXFileReference; lastKnownFileType = text; name = Products.storekit; path = Config/Products.storekit; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
-/* Begin PBXFrameworksBuildPhase section */
-		DAF6AA633395B1B76148E35B /* Frameworks */ = {
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		EDB958CE335D7754C5E73240 /* FurSim */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = FurSim;
+			sourceTree = "<group>";
+		};
+		4AAB63708611A4D6C0260342 /* FurSimTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = FurSimTests;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+		89E6D2B383471FC370D828E5 = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-/* End PBXFrameworksBuildPhase section */
-
-/* Begin PBXGroup section */
-		2B731CEFC6751AAE0EC69B98 = {
+		49AF3B640275C9B552A5F3F3 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DB26EE047A4C86FBD2FBA735 = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		822050D9AE3C47F54BEE71B8 = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5E0C7B1A94D24F6688A31B70 /* Products.storekit in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C12E01F2A13FF5587E1E9E4A = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		627FCDB6CC9A5E16D657CA6C = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FAD58DE7366495DB4650CFEF = {
 			isa = PBXGroup;
 			children = (
-				20F4BD606C0F6D1645AE4919 /* FurSim */,
-				86024CAD1E83101D97359D73 /* Products */,
+				EDB958CE335D7754C5E73240,
+				4AAB63708611A4D6C0260342,
+				253545033BA1E7BF5D22AF6E,
+				D6E4A9B6646C62FC48BAA6DD,
 			);
 			sourceTree = "<group>";
 		};
-		86024CAD1E83101D97359D73 /* Products */ = {
+		D6E4A9B6646C62FC48BAA6DD = {
 			isa = PBXGroup;
 			children = (
-				D2A57DC1D883FD21FB995169 /* FurSim.app */,
+				7D7456D7AD2FBBD2620080DB,
+				49C5139EFBCF069A68E8E24A,
 			);
 			name = Products;
 			sourceTree = "<group>";
 		};
-		20F4BD606C0F6D1645AE4919 /* FurSim */ = {
-			isa = PBXGroup;
-			children = (
-				887B682F5834F50D3699CB21 /* App */,
-				B096FB97041B6C6E5C4F6CA7 /* Models */,
-				CDD3DF27C967867668D25BE5 /* Resources */,
-				F0DA64DCA000B980DBDEFF18 /* Services */,
-				FE60C73287B77E4FA7B2BD1C /* ViewModels */,
-				24C8CD36DBD77CAEBF1B262E /* Views */,
-			);
-			path = "FurSim";
-			sourceTree = "<group>";
-		};
-		887B682F5834F50D3699CB21 /* App */ = {
-			isa = PBXGroup;
-			children = (
-				86EBB2234F0126974491D284 /* AppModel.swift */,
-				98BA0309DC7B425A3BC21ECF /* FurSim-Bridging-Header.h */,
-				461B40E5B72813F0AFF5D2DF /* FurSimApp.swift */,
-				DFC6331C596F157BC5E36763 /* RootView.swift */,
-			);
-			path = "App";
-			sourceTree = "<group>";
-		};
-		B096FB97041B6C6E5C4F6CA7 /* Models */ = {
-			isa = PBXGroup;
-			children = (
-				252AD907FA18DE8F68666148 /* AppSettings.swift */,
-				A8DC15C47250F0B240DF8803 /* CatLibrary.swift */,
-				DA501864205CDC2EF9A62186 /* CatMood.swift */,
-				838B9C026F4BDA85B0FBB4C2 /* CatProfile.swift */,
-				7C75571D911B6F9788D0EE48 /* CoatPreset.swift */,
-				292D302A095599AA52C86EC6 /* FurQuality.swift */,
-				8F38C0A3EB0CD2110FE06F65 /* FurTool.swift */,
-			);
-			path = "Models";
-			sourceTree = "<group>";
-		};
-		CDD3DF27C967867668D25BE5 /* Resources */ = {
-			isa = PBXGroup;
-			children = (
-				1F8B526FD4FF74601EAE797C /* Assets.xcassets */,
-				ACBD8EFDBCF400AE5536941C /* PrivacyInfo.xcprivacy */,
-				5BCFD9AF8BAD137596814673 /* Products.storekit */,
-			);
-			path = "Resources";
-			sourceTree = "<group>";
-		};
-		F0DA64DCA000B980DBDEFF18 /* Services */ = {
-			isa = PBXGroup;
-			children = (
-				9EFB50B5B212BE63FD9C6142 /* Audio */,
-				02A0FD9DFE03B08C551E3D64 /* CoatExtraction */,
-				2D259BD1DFAE1BA000950712 /* Persistence */,
-				BC48315F0588E179AE94F79E /* Rendering */,
-				9AF7D22A167C90C32D210635 /* Store */,
-			);
-			path = "Services";
-			sourceTree = "<group>";
-		};
-		9EFB50B5B212BE63FD9C6142 /* Audio */ = {
-			isa = PBXGroup;
-			children = (
-				34CA0C2B85E70627930242CB /* SoundscapeEngine.swift */,
-			);
-			path = "Audio";
-			sourceTree = "<group>";
-		};
-		02A0FD9DFE03B08C551E3D64 /* CoatExtraction */ = {
-			isa = PBXGroup;
-			children = (
-				E045AB2F963652C0E6E9B4C3 /* CoatExtractor.swift */,
-			);
-			path = "CoatExtraction";
-			sourceTree = "<group>";
-		};
-		2D259BD1DFAE1BA000950712 /* Persistence */ = {
-			isa = PBXGroup;
-			children = (
-				1BCAD1A05C55393C6C573850 /* CatStore.swift */,
-				64D3560BCDBFA0F02E0C4CD0 /* SettingsStore.swift */,
-			);
-			path = "Persistence";
-			sourceTree = "<group>";
-		};
-		BC48315F0588E179AE94F79E /* Rendering */ = {
-			isa = PBXGroup;
-			children = (
-				3A7CC1C9B5BCAA634F7D8ED6 /* FurFrameRecorder.swift */,
-				58C6E3301BD5F188A6CC5FBD /* FurRenderer.swift */,
-				C892904D928C288162126BBD /* FurShaders.metal */,
-				0BA774AC15AB715A9ADC1229 /* MathUtils.swift */,
-				B486EC65C1AF416B376BFF45 /* ShaderTypes.h */,
-			);
-			path = "Rendering";
-			sourceTree = "<group>";
-		};
-		9AF7D22A167C90C32D210635 /* Store */ = {
-			isa = PBXGroup;
-			children = (
-				D9F14E88FEB9D9AF56D885ED /* SubscriptionService.swift */,
-			);
-			path = "Store";
-			sourceTree = "<group>";
-		};
-		FE60C73287B77E4FA7B2BD1C /* ViewModels */ = {
-			isa = PBXGroup;
-			children = (
-				FC26B618161F357F84902A78 /* CatsViewModel.swift */,
-				D3AB4C8FA233DCC212F97F7F /* NewCatViewModel.swift */,
-				81C401B81F8E0162B35FDA03 /* OnboardingViewModel.swift */,
-				AF6B1D4931700336526064B9 /* PaywallViewModel.swift */,
-				C63667477371DD69B6ED7183 /* PettingViewModel.swift */,
-				9244069858BB692FF682E4C8 /* SettingsViewModel.swift */,
-			);
-			path = "ViewModels";
-			sourceTree = "<group>";
-		};
-		24C8CD36DBD77CAEBF1B262E /* Views */ = {
-			isa = PBXGroup;
-			children = (
-				A50EEE7348780066D6DBE210 /* Cats */,
-				F222711073B2D3B82D8884EB /* Components */,
-				29DC693A9BB2B6DEDE20564A /* Onboarding */,
-				9982E05B53AC53B5497734B6 /* Paywall */,
-				52C4E730554633319E9C9EF8 /* Petting */,
-				54CC55B39AEAFCA128E7449B /* Settings */,
-			);
-			path = "Views";
-			sourceTree = "<group>";
-		};
-		A50EEE7348780066D6DBE210 /* Cats */ = {
-			isa = PBXGroup;
-			children = (
-				0AE19A24E6BAD722695BDF04 /* CatsView.swift */,
-				4B8C601C256E8C2ECC9F4F36 /* NewCatView.swift */,
-			);
-			path = "Cats";
-			sourceTree = "<group>";
-		};
-		F222711073B2D3B82D8884EB /* Components */ = {
-			isa = PBXGroup;
-			children = (
-				E5104C9B8A2E0024B68E0EA5 /* CatAvatar.swift */,
-			);
-			path = "Components";
-			sourceTree = "<group>";
-		};
-		29DC693A9BB2B6DEDE20564A /* Onboarding */ = {
-			isa = PBXGroup;
-			children = (
-				41FE69AB23897128A936BA9D /* OnboardingView.swift */,
-			);
-			path = "Onboarding";
-			sourceTree = "<group>";
-		};
-		9982E05B53AC53B5497734B6 /* Paywall */ = {
-			isa = PBXGroup;
-			children = (
-				4FB3C5FA3580F263FC9307B0 /* PaywallView.swift */,
-			);
-			path = "Paywall";
-			sourceTree = "<group>";
-		};
-		52C4E730554633319E9C9EF8 /* Petting */ = {
-			isa = PBXGroup;
-			children = (
-				A917BDAA98DE7A91955C1283 /* FurMetalView.swift */,
-				CA97A6753692A4CBDC7F45AA /* PettingScreen.swift */,
-			);
-			path = "Petting";
-			sourceTree = "<group>";
-		};
-		54CC55B39AEAFCA128E7449B /* Settings */ = {
-			isa = PBXGroup;
-			children = (
-				741AE769E5CFA1EE84E178EF /* SettingsView.swift */,
-			);
-			path = "Settings";
-			sourceTree = "<group>";
-		};
-/* End PBXGroup section */
-
-/* Begin PBXNativeTarget section */
-		42AEFBAE01D2DFD981F7DA7D /* FurSim */ = {
+		D2A57DC1D883FD21FB995169 /* FurSim */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = CE2BB50980DFD48FF547D497 /* Build configuration list for PBXNativeTarget "FurSim" */;
+			buildConfigurationList = F49B6AFAA2D7E18545020326;
 			buildPhases = (
-				0F78FE532035D122ED352DBA /* Sources */,
-				DAF6AA633395B1B76148E35B /* Frameworks */,
-				943E4BBD9B51C81965501BA3 /* Resources */,
+				C12E01F2A13FF5587E1E9E4A,
+				89E6D2B383471FC370D828E5,
+				DB26EE047A4C86FBD2FBA735,
 			);
 			buildRules = (
 			);
 			dependencies = (
 			);
+			fileSystemSynchronizedGroups = (
+				EDB958CE335D7754C5E73240,
+			);
 			name = FurSim;
 			productName = FurSim;
-			productReference = D2A57DC1D883FD21FB995169 /* FurSim.app */;
+			productReference = 7D7456D7AD2FBBD2620080DB;
 			productType = "com.apple.product-type.application";
 		};
-/* End PBXNativeTarget section */
-
-/* Begin PBXProject section */
-		46F86FAA6BBF9AC94A7E4595 /* Project object */ = {
+		098F6BCD4621D373CADE4E83 /* FurSimTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 173666A947BF61577F3F812F;
+			buildPhases = (
+				627FCDB6CC9A5E16D657CA6C,
+				49AF3B640275C9B552A5F3F3,
+				822050D9AE3C47F54BEE71B8,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				2254342BECCEAFBD04538E0A,
+			);
+			fileSystemSynchronizedGroups = (
+				4AAB63708611A4D6C0260342,
+			);
+			name = FurSimTests;
+			productName = FurSimTests;
+			productReference = 49C5139EFBCF069A68E8E24A;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		2254342BECCEAFBD04538E0A = {
+			isa = PBXTargetDependency;
+			target = D2A57DC1D883FD21FB995169 /* FurSim */;
+			targetProxy = 431387EB7262E1CFC79B125E;
+		};
+		4DC844ABCCFC0D132D087C1C /* Project object */ = {
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = 1;
-				LastSwiftUpdateCheck = 1500;
-				LastUpgradeCheck = 1500;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
 				TargetAttributes = {
-					42AEFBAE01D2DFD981F7DA7D = {
-						CreatedOnToolsVersion = 15.0;
+					D2A57DC1D883FD21FB995169 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+					098F6BCD4621D373CADE4E83 = {
+						CreatedOnToolsVersion = 16.0;
+						TestTargetID = D2A57DC1D883FD21FB995169;
 					};
 				};
 			};
-			buildConfigurationList = 01076EBF22530E406F54B419 /* Build configuration list for PBXProject "FurSim" */;
-			compatibilityVersion = "Xcode 14.0";
+			buildConfigurationList = A2501B56D7B8BB2DD22282D8;
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
 				en,
 				Base,
-				ru,
 			);
-			mainGroup = 2B731CEFC6751AAE0EC69B98;
-			productRefGroup = 86024CAD1E83101D97359D73 /* Products */;
+			mainGroup = FAD58DE7366495DB4650CFEF;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = D6E4A9B6646C62FC48BAA6DD /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				42AEFBAE01D2DFD981F7DA7D /* FurSim */,
+				D2A57DC1D883FD21FB995169 /* FurSim */,
+				098F6BCD4621D373CADE4E83 /* FurSimTests */,
 			);
 		};
-/* End PBXProject section */
-
-/* Begin PBXResourcesBuildPhase section */
-		943E4BBD9B51C81965501BA3 /* Resources */ = {
-			isa = PBXResourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				B14989CE54F11C5F8CAF84E4 /* Resources/Assets.xcassets in Resources */,
-				2C7DB6EBE26C0698A041188E /* Resources/PrivacyInfo.xcprivacy in Resources */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-/* End PBXResourcesBuildPhase section */
-
-/* Begin PBXSourcesBuildPhase section */
-		0F78FE532035D122ED352DBA /* Sources */ = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				3CE94F1D5CC9273D4E753D39 /* App/AppModel.swift in Sources */,
-				3474FB215C5D92749C3A32EB /* App/FurSimApp.swift in Sources */,
-				BEED20CE964775CF17B78B1E /* App/RootView.swift in Sources */,
-				B34E540862A1811D68491F2E /* Models/AppSettings.swift in Sources */,
-				28DF393E4F3ECE2C59797AB6 /* Models/CatLibrary.swift in Sources */,
-				BDD3802991CE8DC54C9ECE1D /* Models/CatMood.swift in Sources */,
-				60F9C1BAA64D2978800CF332 /* Models/CatProfile.swift in Sources */,
-				4F4D5D792E3217BAF4DC6DEF /* Models/CoatPreset.swift in Sources */,
-				A969B085305A1D28E3222192 /* Models/FurQuality.swift in Sources */,
-				8D0FEEFDDEB3626BEFCB6D8D /* Models/FurTool.swift in Sources */,
-				A623916E2E6EE2369D911F71 /* Services/Audio/SoundscapeEngine.swift in Sources */,
-				DF1980E1C45EAFA0ABC7C5CB /* Services/CoatExtraction/CoatExtractor.swift in Sources */,
-				4A26385754FFF24CCF007786 /* Services/Persistence/CatStore.swift in Sources */,
-				25E0C00D1B6151F722D17D0D /* Services/Persistence/SettingsStore.swift in Sources */,
-				6EDD9E99422D1CC054802393 /* Services/Rendering/FurFrameRecorder.swift in Sources */,
-				2D0745E5FF803868676BE787 /* Services/Rendering/FurRenderer.swift in Sources */,
-				8158CDFC07738FDABA8567BF /* Services/Rendering/MathUtils.swift in Sources */,
-				A0AB3AB20F2405D0F6BC8514 /* Services/Store/SubscriptionService.swift in Sources */,
-				0D38B76FCA9B50AFFC891CCB /* ViewModels/CatsViewModel.swift in Sources */,
-				A2A06BEB350A6DC2157AA22B /* ViewModels/NewCatViewModel.swift in Sources */,
-				2166A02A0E20ADBA68F38CB6 /* ViewModels/OnboardingViewModel.swift in Sources */,
-				C00382C80EDC461A7C90CD12 /* ViewModels/PaywallViewModel.swift in Sources */,
-				8D135DF1C709B49CF0D4D977 /* ViewModels/PettingViewModel.swift in Sources */,
-				1D4C3BE2CA577A6D57DC09B5 /* ViewModels/SettingsViewModel.swift in Sources */,
-				DF1719B38A8F423507DADF24 /* Views/Cats/CatsView.swift in Sources */,
-				3EE99BC4E726F9FDFEDCFD81 /* Views/Cats/NewCatView.swift in Sources */,
-				69293F01F65BB615BE63CD72 /* Views/Components/CatAvatar.swift in Sources */,
-				3932FFA0CE329BE4BDE18A8B /* Views/Onboarding/OnboardingView.swift in Sources */,
-				076C4B98E46F7181A18A6598 /* Views/Paywall/PaywallView.swift in Sources */,
-				F6C3E6A69965D18AB057BB12 /* Views/Petting/FurMetalView.swift in Sources */,
-				FB64A589C6D37707EEB13203 /* Views/Petting/PettingScreen.swift in Sources */,
-				1FE75209FF94A53D399EEC57 /* Views/Settings/SettingsView.swift in Sources */,
-				9696F9F7D5684C9321642702 /* Services/Rendering/FurShaders.metal in Sources */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-/* End PBXSourcesBuildPhase section */
-
-/* Begin XCBuildConfiguration section */
-		6F0B85FC643AF9C218F627EA /* Debug */ = {
+		A29E99B3621E192E17928B0B /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;
-				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
 				CLANG_ENABLE_MODULES = YES;
 				CLANG_ENABLE_OBJC_ARC = YES;
 				CLANG_WARN_BOOL_CONVERSION = YES;
@@ -418,13 +194,11 @@
 				CLANG_WARN_ENUM_CONVERSION = YES;
 				CLANG_WARN_INT_CONVERSION = YES;
 				CLANG_WARN_UNREACHABLE_CODE = YES;
-				COPY_PHASE_STRIP = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GCC_NO_COMMON_BLOCKS = YES;
 				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
-				GCC_WARN_UNDECLARED_SELECTOR = YES;
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
@@ -434,7 +208,6 @@
 				SWIFT_VERSION = 5.0;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_TESTABILITY = YES;
-				GCC_DYNAMIC_NO_PIC = NO;
 				GCC_OPTIMIZATION_LEVEL = 0;
 				GCC_PREPROCESSOR_DEFINITIONS = (
 					"DEBUG=1",
@@ -447,12 +220,11 @@
 			};
 			name = Debug;
 		};
-		1B05A9D10F61E514E88AF240 /* Release */ = {
+		2D94E7EAB1CAABEC907C8222 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;
-				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
 				CLANG_ENABLE_MODULES = YES;
 				CLANG_ENABLE_OBJC_ARC = YES;
 				CLANG_WARN_BOOL_CONVERSION = YES;
@@ -461,13 +233,11 @@
 				CLANG_WARN_ENUM_CONVERSION = YES;
 				CLANG_WARN_INT_CONVERSION = YES;
 				CLANG_WARN_UNREACHABLE_CODE = YES;
-				COPY_PHASE_STRIP = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GCC_NO_COMMON_BLOCKS = YES;
 				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
-				GCC_WARN_UNDECLARED_SELECTOR = YES;
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
@@ -483,12 +253,13 @@
 			};
 			name = Release;
 		};
-		E67DED621DA82404399DCDC1 /* Debug */ = {
+		72FB3ED29B4639D83EC5DB14 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = "";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -498,8 +269,10 @@
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UIRequiredDeviceCapabilities = metal;
 				INFOPLIST_KEY_UIStatusBarHidden = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
+				INFOPLIST_KEY_UIUserInterfaceStyle = Dark;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -509,17 +282,17 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "FurSim/App/FurSim-Bridging-Header.h";
-				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Debug;
 		};
-		8951287761002419191396D2 /* Release */ = {
+		191734982F22ABEBB64A1AE0 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = "";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -529,8 +302,10 @@
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UIRequiredDeviceCapabilities = metal;
 				INFOPLIST_KEY_UIStatusBarHidden = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
+				INFOPLIST_KEY_UIUserInterfaceStyle = Dark;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -540,33 +315,67 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "FurSim/App/FurSim-Bridging-Header.h";
-				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Release;
 		};
-/* End XCBuildConfiguration section */
-
-/* Begin XCConfigurationList section */
-		01076EBF22530E406F54B419 /* Build configuration list for PBXProject "FurSim" */ = {
+		5AB3A6BF84C2901E813939E6 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.denis.fursim.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_OBJC_BRIDGING_HEADER = "FurSim/App/FurSim-Bridging-Header.h";
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/FurSim.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/FurSim";
+			};
+			name = Debug;
+		};
+		54ECD3B736C66C8688F6C25B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.denis.fursim.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_OBJC_BRIDGING_HEADER = "FurSim/App/FurSim-Bridging-Header.h";
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/FurSim.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/FurSim";
+			};
+			name = Release;
+		};
+		A2501B56D7B8BB2DD22282D8 /* Build configuration list for PBXProject "FurSim" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				6F0B85FC643AF9C218F627EA /* Debug */,
-				1B05A9D10F61E514E88AF240 /* Release */,
+				A29E99B3621E192E17928B0B /* Debug */,
+				2D94E7EAB1CAABEC907C8222 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		CE2BB50980DFD48FF547D497 /* Build configuration list for PBXNativeTarget "FurSim" */ = {
+		F49B6AFAA2D7E18545020326 /* Build configuration list for PBXNativeTarget "FurSim" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				E67DED621DA82404399DCDC1 /* Debug */,
-				8951287761002419191396D2 /* Release */,
+				72FB3ED29B4639D83EC5DB14 /* Debug */,
+				191734982F22ABEBB64A1AE0 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-/* End XCConfigurationList section */
+		173666A947BF61577F3F812F /* Build configuration list for PBXNativeTarget "FurSimTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5AB3A6BF84C2901E813939E6 /* Debug */,
+				54ECD3B736C66C8688F6C25B /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 	};
-	rootObject = 46F86FAA6BBF9AC94A7E4595 /* Project object */;
+	rootObject = 4DC844ABCCFC0D132D087C1C /* Project object */;
 }

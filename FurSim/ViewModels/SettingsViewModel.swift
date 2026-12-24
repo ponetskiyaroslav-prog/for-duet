@@ -1,68 +1,64 @@
-//
-//  SettingsViewModel.swift
-//  FurSim
-//
-
 import Foundation
 import Observation
+import StoreKit
 
 @MainActor
 @Observable
 final class SettingsViewModel {
-    @ObservationIgnored private let settingsModel: SettingsModel
+    var isManagingSubscription = false
+    var message: String?
+
+    @ObservationIgnored private let model: SettingsModel
     @ObservationIgnored private let subscriptions: SubscriptionService
+    @ObservationIgnored private let sound: SoundEngine
     @ObservationIgnored private let router: AppRouter
-    @ObservationIgnored private let renderer: FurRenderer?
 
-    var showManageSubscriptions = false
-    var restoreMessage: String?
-
-    // Replace with your real pages before release.
-    static let termsURL = URL(string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")!
-    static let privacyURL = URL(string: "https://example.com/privacy")!
-    static let supportEmail = "support@example.com"
-
-    init(settings: SettingsModel, subscriptions: SubscriptionService, router: AppRouter, renderer: FurRenderer?) {
-        self.settingsModel = settings
+    init(settings: SettingsModel, subscriptions: SubscriptionService, sound: SoundEngine, router: AppRouter) {
+        model = settings
         self.subscriptions = subscriptions
+        self.sound = sound
         self.router = router
-        self.renderer = renderer
     }
 
     var settings: AppSettings {
-        get { settingsModel.settings }
-        set { settingsModel.settings = newValue }
+        get { model.settings }
+        set {
+            let old = model.settings
+            model.settings = newValue
+            if old.playInSilentMode != newValue.playInSilentMode { sound.setPlayInSilentMode(newValue.playInSilentMode) }
+        }
     }
 
     var isPremium: Bool { subscriptions.isPremium }
 
-    var appVersion: String {
-        let info = Bundle.main.infoDictionary
-        let version = info?["CFBundleShortVersionString"] as? String ?? "1.0"
-        let build = info?["CFBundleVersion"] as? String ?? "1"
-        return "\(version) (\(build))"
+    /// The density that is really drawn: a lapsed subscription falls back to Balanced.
+    var quality: FurQuality {
+        get { settings.quality.isPremium && !isPremium ? .balanced : settings.quality }
+        set {
+            guard !newValue.isPremium || isPremium else {
+                router.presentPaywall(.density) { [model] in model.settings.quality = newValue }
+                return
+            }
+            settings.quality = newValue
+        }
     }
 
-    func selectQuality(_ quality: FurQuality) {
-        if quality == .dense && !isPremium {
-            router.presentPaywall(.settings)
-            return
-        }
-        settings.quality = quality
+    var version: String {
+        let info = Bundle.main.infoDictionary
+        return "\(info?["CFBundleShortVersionString"] as? String ?? "1.0") (\(info?["CFBundleVersion"] as? String ?? "1"))"
     }
 
     func upgrade() { router.presentPaywall(.settings) }
 
-    func manageSubscription() { showManageSubscriptions = true }
-
     func restore() async {
-        await subscriptions.restore()
-        restoreMessage = subscriptions.isPremium ? "Premium is active." : "No active subscription found for this Apple ID."
+        do {
+            try await subscriptions.restore()
+            message = isPremium ? "Premium is on." : "There is no active subscription on this Apple Account."
+        } catch StoreKitError.userCancelled {
+        } catch {
+            message = "The App Store didn't answer. Please try again in a moment."
+        }
     }
 
-    func combFurBack() {
-        renderer?.resetFur()
-    }
-
-    func close() { router.dismiss() }
+    func close() { router.sheet = nil }
 }

@@ -1,8 +1,3 @@
-//
-//  FurTool.swift
-//  FurSim
-//
-
 import Foundation
 
 enum FurTool: Int, CaseIterable, Identifiable, Codable {
@@ -18,14 +13,14 @@ enum FurTool: Int, CaseIterable, Identifiable, Codable {
         }
     }
 
-    var systemImage: String {
+    var symbol: String {
         switch self {
         case .hand: return "hand.raised.fill"
-        case .brush: return "paintbrush.pointed.fill"
+        case .brush: return "comb.fill"
         }
     }
 
-    /// Tool radius on the skin, cm.
+    /// Radius on the skin, cm.
     var radius: Float {
         switch self {
         case .hand: return 1.7
