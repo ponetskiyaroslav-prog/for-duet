@@ -11,9 +11,12 @@ if [ -n "$CI_TEAM_ID" ]; then
     echo "Team set for signing"
 fi
 
-# Every branch except main builds the tester version (see BuildFlavor.swift, if the app has one).
-if [ "$CI_BRANCH" != "main" ]; then
-    find . -name BuildFlavor.swift -not -path './.git/*' -exec \
-        sed -i '' 's/isInternalTest = false/isInternalTest = true/' {} +
-    echo "Tester build from branch ${CI_BRANCH:-unknown}"
-fi
+# Workflows named "Default..." or "TestFlight..." build the tester version (see BuildFlavor.swift, if the app has one).
+# Any other name, such as "App Store", builds the real one.
+case "$CI_WORKFLOW" in
+    Default*|TestFlight*)
+        find . -name BuildFlavor.swift -not -path './.git/*' -exec \
+            sed -i '' 's/isInternalTest = false/isInternalTest = true/' {} +
+        echo "Tester build, workflow $CI_WORKFLOW" ;;
+    *)  echo "Release build, workflow $CI_WORKFLOW" ;;
+esac

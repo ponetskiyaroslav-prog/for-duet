@@ -2,7 +2,7 @@ name: Screenshots and videos
 
 on:
   push:
-    branches: [main, rebuild]
+    branches: [main]
     paths: ["FurSim/**", "ci/**", ".github/workflows/pictures.yml"]
   workflow_dispatch:
 

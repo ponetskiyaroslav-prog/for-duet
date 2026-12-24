@@ -3,6 +3,8 @@
 ASMR-приложение для iPhone: шерсть кота, где каждый волос двигается под пальцем, мурчание со звуком и вибрацией,
 привязанность к коту и главная фишка — шерсть своего кота по фото. Подписка Premium через StoreKit 2.
 
+Правила работы для Claude Code и Claude в приложении: `CLAUDE.md`.
+
 ## Запуск
 Xcode 16 или новее: открыть `FurSim.xcodeproj`, выбрать Team, запустить на iPhone с iOS 17+.
 Покупки при запуске из Xcode уже работают в тестовом режиме (`Config/Products.storekit` подключён к схеме).
@@ -36,7 +38,7 @@ View знает только свою ViewModel. Рендер не знает п
 
 ## CI
 - Xcode Cloud и TestFlight: `XCODE_CLOUD.md`, скрипты в `ci_scripts/`.
-- `tests.yml`: автотесты в симуляторе и Release-сборка для iPhone, логи в ветке `ci-tests`.
+- `tests.yml`: автотесты в симуляторе и Release-сборка для iPhone в каждой ветке, логи в ветке `ci-tests`.
 - `pictures.yml`: скриншоты всех экранов (`ci-screenshots`, `ci-screenshots-small`) и видео шерсти (`ci-videos`).
 
 Прежняя версия приложения лежит в ветке `before-rebuild`. Что сделать в App Store Connect: `APP_STORE.md`.

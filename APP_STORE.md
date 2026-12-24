@@ -33,7 +33,7 @@ what they were doing: saves the cat, picks up the brush, starts the nap.
 7. **App Privacy**: "Data Not Collected" matches the code.
 8. **Screenshots**: CI makes 6.3" ones. For 6.9", set `kind: "Pro Max"` in `pictures.yml`.
 9. **TestFlight**: builds come from Xcode Cloud, see `XCODE_CLOUD.md`. Until the subscriptions exist, tester builds show
-   "Unlock for testing" on the paywall; builds from `main` never do. Then make a sandbox purchase on a real iPhone.
+   "Unlock for testing" on the paywall; builds from the "App Store" workflow never do. Then make a sandbox purchase on a real iPhone.
 
 ## Launch arguments (debug builds only; a release build ignores them)
 `-skipOnboarding YES`, `-onboardingStep 0|1|2`, `-premium YES`, `-demoPrices YES`, `-demoCats YES`,
