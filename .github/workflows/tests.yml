@@ -2,7 +2,7 @@ name: Build and test
 
 on:
   push:
-    branches: [main, rebuild]
+    branches-ignore: ["ci-*", before-rebuild]
   workflow_dispatch:
 
 permissions:
@@ -14,10 +14,12 @@ concurrency:
 
 jobs:
   test:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+      - name: Metal compiler
+        run: sh ci_scripts/ci_pre_xcodebuild.sh
       - name: Unit tests in the simulator
         run: |
           mkdir -p out

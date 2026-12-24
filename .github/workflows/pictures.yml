@@ -22,10 +22,12 @@ jobs:
           - {what: screenshots, branch: ci-screenshots, kind: Pro}
           - {what: small, branch: ci-screenshots-small, kind: "16e"}
           - {what: videos, branch: ci-videos, kind: Pro}
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - name: Metal compiler
+        run: sh ci_scripts/ci_pre_xcodebuild.sh
       - name: Build for the simulator
         run: |
           UDID=$(bash ci/pick-simulator.sh "${{ matrix.kind }}")
